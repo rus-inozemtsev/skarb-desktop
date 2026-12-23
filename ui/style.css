@@ -1,0 +1,174 @@
+/**
+ * @see https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_flexible_box_layout
+ */
+:root {
+  --background: #fff7ed;
+  --foreground: #0a0a0a;
+  --muted: #525252;
+  --line: #fed7aa;
+  --hover: #ffedd5;
+  --danger: #b91c1c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font: 15px/1.45 system-ui;
+  cursor: default;
+  user-select: none;
+}
+
+main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 16px;
+}
+
+.screen {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+h1,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 20px;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 280px;
+  margin-top: 12px;
+}
+
+input {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  outline: none;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+input:focus {
+  border-color: var(--foreground);
+}
+
+button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+
+.primary {
+  padding: 9px 16px;
+  border-radius: 8px;
+  background: var(--foreground);
+  color: var(--background);
+  font-weight: 600;
+}
+
+.link {
+  padding: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.link:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+#entries {
+  flex: 1;
+  margin: 0 -8px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+#entries li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 8px;
+  border-radius: 8px;
+}
+
+#entries li[aria-selected="true"] {
+  background: var(--hover);
+}
+
+#entries div {
+  flex: 1;
+  min-width: 0;
+}
+
+#entries p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#entries .muted {
+  min-height: 1.45em;
+  font-size: 13px;
+}
+
+footer {
+  display: flex;
+  gap: 16px;
+}
+
+footer .link:first-child {
+  margin-right: auto;
+}
+
+#status {
+  min-height: 36px;
+  padding: 0 16px 12px;
+  text-align: center;
+  font-size: 13px;
+}
+
+#status.error {
+  color: var(--danger);
+}

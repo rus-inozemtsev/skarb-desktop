@@ -1,0 +1,4 @@
+# @see https://bun.sh/docs/lint
+
+[lint.rules]
+curly = "error"

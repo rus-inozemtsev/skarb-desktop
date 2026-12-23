@@ -1,0 +1,114 @@
+//! @see https://v2.tauri.app/plugin/global-shortcut/
+//! @see https://docs.rs/tauri/latest/tauri/enum.RunEvent.html
+//! @see https://ss64.com/mac/open.html
+
+mod account;
+mod callback;
+mod clipboard;
+mod commands;
+mod config;
+mod crypto;
+mod error;
+mod http;
+mod keychain;
+mod service;
+mod session;
+mod window;
+
+use std::{process::Command, thread, time::Duration};
+
+use tauri::{AppHandle, Emitter, RunEvent, WindowEvent};
+use tauri_plugin_global_shortcut::{
+    Builder, Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
+};
+
+use crate::error::AppError;
+
+/// Interval between checks of the activity of the user.
+const IDLE_CHECK_INTERVAL: Duration = Duration::from_secs(5);
+
+/// Event that tells the window that the vault was locked.
+const LOCKED_EVENT: &str = "locked";
+
+/// Returns the global shortcut that shows and hides the window.
+fn get_shortcut() -> Shortcut {
+    Shortcut::new(
+        Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SUPER),
+        Code::KeyP,
+    )
+}
+
+/// Opens an address in the default browser.
+fn open_url(url: &str) -> Result<(), AppError> {
+    let status = Command::new("/usr/bin/open")
+        .arg(url)
+        .status()
+        .map_err(AppError::other)?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(AppError::other("the browser did not open"))
+    }
+}
+
+/// Starts a thread that locks the vault when the user is inactive.
+fn watch_activity(app: AppHandle) {
+    thread::spawn(move || {
+        loop {
+            thread::sleep(IDLE_CHECK_INTERVAL);
+            if session::lock_if_idle()
+                && let Err(error) = app.emit(LOCKED_EVENT, ())
+            {
+                eprintln!("Failed to notify the window: {error}");
+            }
+        }
+    });
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(Builder::new().build())
+        .invoke_handler(tauri::generate_handler![
+            commands::check,
+            commands::sign_in,
+            commands::sign_out,
+            commands::unlock,
+            commands::refresh,
+            commands::lock,
+            commands::touch,
+            commands::copy_password,
+            commands::copy_login,
+            commands::open_website,
+        ])
+        .setup(|app| {
+            watch_activity(app.handle().clone());
+            let shortcut = get_shortcut();
+            let registration =
+                app.global_shortcut()
+                    .on_shortcut(shortcut, |app, _shortcut, event| {
+                        if event.state() == ShortcutState::Pressed {
+                            window::toggle(app);
+                        }
+                    });
+            if let Err(error) = registration {
+                eprintln!("Global shortcut {shortcut} is not available: {error}");
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                window::hide(tauri::Manager::app_handle(window));
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| match event {
+            RunEvent::Reopen { .. } => window::show(app),
+            RunEvent::Exit => {
+                session::lock();
+                clipboard::clear_secret();
+            }
+            _ => {}
+        });
+}

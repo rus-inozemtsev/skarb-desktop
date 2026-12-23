@@ -1,0 +1,58 @@
+//! @see https://doc.rust-lang.org/std/fmt/trait.Display.html
+//! @see https://v2.tauri.app/develop/calling-rust/#error-handling
+
+use std::fmt;
+
+use serde::{Serialize, Serializer};
+
+/// Reason why an action failed.
+#[derive(Debug)]
+pub enum AppError {
+    /// The user is not signed in.
+    SignedOut,
+    /// The user did not finish the sign-in.
+    SignInCancelled,
+    /// The user has not created a vault.
+    NoVault,
+    /// The vault is locked.
+    Locked,
+    /// The master password does not open the vault.
+    WrongPassword,
+    /// The vault was encrypted by a newer version of the service.
+    UnknownScheme,
+    /// The service cannot be reached.
+    Offline,
+    /// Any other failure, with its description.
+    Failed(String),
+}
+
+impl AppError {
+    /// Wraps an unexpected error.
+    pub fn other(error: impl fmt::Display) -> Self {
+        Self::Failed(error.to_string())
+    }
+
+    /// Returns the code of the error for the window.
+    fn code(&self) -> &'static str {
+        match self {
+            Self::SignedOut => "signed_out",
+            Self::SignInCancelled => "sign_in_cancelled",
+            Self::NoVault => "no_vault",
+            Self::Locked => "locked",
+            Self::WrongPassword => "wrong_password",
+            Self::UnknownScheme => "unknown_scheme",
+            Self::Offline => "offline",
+            Self::Failed(_) => "failed",
+        }
+    }
+}
+
+impl Serialize for AppError {
+    /// Writes the code of the error and prints the description of an unexpected failure.
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Self::Failed(details) = self {
+            eprintln!("The action failed: {details}");
+        }
+        serializer.serialize_str(self.code())
+    }
+}

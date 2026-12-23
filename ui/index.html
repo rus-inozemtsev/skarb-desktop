@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Skarb</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main id="loading"><p class="muted">Please wait…</p></main>
+
+    <main id="message" class="screen" hidden>
+      <img src="../src-tauri/icons/mark.svg" alt="" width="96" height="86" />
+      <h1 id="message-title"></h1>
+      <p id="message-text"></p>
+      <button id="message-action" type="button" class="primary"></button>
+      <button id="message-retry" type="button" class="link">Check again</button>
+    </main>
+
+    <main id="locked" class="screen" hidden>
+      <img src="../src-tauri/icons/mark.svg" alt="" width="96" height="86" />
+      <form id="unlock-form">
+        <label for="password">Master password</label>
+        <input id="password" type="password" autocomplete="off" required />
+        <button id="unlock" type="submit" class="primary">Unlock</button>
+      </form>
+      <button type="button" class="link sign-out">Sign out</button>
+    </main>
+
+    <main id="open" hidden>
+      <input
+        id="search"
+        type="search"
+        placeholder="Search"
+        aria-label="Search"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <ul id="entries" role="listbox" aria-label="Entries"></ul>
+      <p id="empty" class="muted" hidden></p>
+      <footer>
+        <button id="website" type="button" class="link">Add or edit</button>
+        <button id="lock" type="button" class="link">Lock</button>
+        <button type="button" class="link sign-out">Sign out</button>
+      </footer>
+    </main>
+
+    <p id="status" role="status"></p>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

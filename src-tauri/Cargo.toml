@@ -1,0 +1,43 @@
+[package]
+name = "skarb"
+version = "0.1.0"
+description = "Finds and copies passwords from the Skarb vault"
+edition = "2024"
+
+[[bin]]
+name = "Skarb"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+aes-gcm = { version = "0.11", features = ["zeroize"] }
+argon2 = { version = "0.6", features = ["zeroize"] }
+base64 = "0.23"
+getrandom = "0.4"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+  "std",
+  "NSPasteboard",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+  "std",
+  "NSString",
+] }
+security-framework = "3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tauri = { version = "2", features = [] }
+tauri-plugin-global-shortcut = "2"
+unicode-normalization = "0.1"
+ureq = { version = "3", features = ["json"] }
+url = "2"
+zeroize = { version = "1", features = ["derive"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
