@@ -71,6 +71,12 @@ pub fn copy_login(id: &str) -> Result<()> {
     session::copy_login(id)
 }
 
+/// Hides the window and returns the focus to the previous app.
+#[tauri::command]
+pub fn hide(app: AppHandle) {
+    window::hide(&app);
+}
+
 /// Opens the website, where entries are created and changed.
 #[tauri::command(async)]
 pub fn open_website() -> Result<()> {

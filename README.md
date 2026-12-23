@@ -8,7 +8,19 @@ An app that finds and copies passwords from the vault of [Skarb](https://github.
 2. Type a part of the name, the address or the login.
 3. Press `Enter` to copy the password of the selected entry, or click any entry.
 
-- `⌃⌥⌘P` shows and hides the window from any app.
+Everything works from the keyboard:
+
+| Keys          | Action                                   |
+| ------------- | ---------------------------------------- |
+| `⌃⌥⌘P`        | Shows and hides the window from any app  |
+| `↑` `↓`       | Selects an entry                         |
+| `Enter`       | Copies the password                      |
+| `Shift+Enter` | Copies the login                         |
+| `⌘N`          | Opens the website to add or edit entries |
+| `⌘L`          | Locks the vault                          |
+| `⇧⌘L`         | Signs out                                |
+| `Esc`         | Clears the search, then hides the window |
+
 - Closing the window hides it. The app stays in the Dock. `⌘Q` quits.
 - A copied password leaves the clipboard after a delay and when the app quits, unless the clipboard has changed.
 - The vault locks after a period without activity and when the app quits.

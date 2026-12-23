@@ -75,6 +75,7 @@ function showMessage({ title, text, action, run }: Message) {
   find("message-action").textContent = action;
   runMessageAction = run;
   show("message");
+  find("message-action").focus();
 }
 
 /** Opens the screen with the master password and forgets the entries. */
@@ -172,6 +173,10 @@ async function copyPassword(entry: Entry) {
 
 /** Copies the login of an entry. */
 async function copyLogin(entry: Entry) {
+  if (!entry.login) {
+    setStatus("This entry has no login", true);
+    return;
+  }
   await invoke("copy_login", { id: entry.id });
   setStatus(`Login of ${entry.name} copied`);
 }
@@ -194,6 +199,7 @@ function createRow(entry: Entry): HTMLLIElement {
     button.type = "button";
     button.className = "link";
     button.textContent = "Copy login";
+    button.title = "⇧↩";
     button.addEventListener("click", (event) => {
       event.stopPropagation();
       void attempt(() => copyLogin(entry));
@@ -271,7 +277,9 @@ search.addEventListener("keydown", (event) => {
   } else if (event.key === "Enter" && !event.isComposing) {
     const entry = entries.find(({ id }) => id === selectedId);
     if (entry) {
-      void attempt(() => copyPassword(entry));
+      void attempt(() =>
+        event.shiftKey ? copyLogin(entry) : copyPassword(entry),
+      );
     }
   }
 });
@@ -285,19 +293,58 @@ find("message-retry").addEventListener("click", () => {
 find("website").addEventListener("click", () => {
   void attempt(() => invoke("open_website"));
 });
+
+/** Signs the user out and opens the screen with the sign-in. */
+async function signOut() {
+  await invoke("sign_out");
+  showError("signed_out");
+}
+
+/** Locks the vault. */
+async function lock() {
+  await invoke("lock");
+  setStatus("");
+  showLocked();
+}
+
+/**
+ * Handles the keys that work on every screen.
+ *
+ * - Command and N opens the website, where entries are added
+ * - Command and L locks the vault
+ * - Shift, Command and L signs the user out
+ * - Escape clears the search, or hides the window if there is nothing to clear
+ */
+function handleKey(event: KeyboardEvent) {
+  const isCommand = event.metaKey && !event.ctrlKey && !event.altKey;
+  if (isCommand && !event.shiftKey && event.code === "KeyN") {
+    event.preventDefault();
+    void attempt(() => invoke("open_website"));
+  } else if (isCommand && event.code === "KeyL") {
+    event.preventDefault();
+    if (event.shiftKey && (screen === "open" || screen === "locked")) {
+      void attempt(signOut);
+    } else if (!event.shiftKey && screen === "open") {
+      void attempt(lock);
+    }
+  } else if (event.key === "Escape" && !event.isComposing) {
+    event.preventDefault();
+    if (screen === "open" && search.value) {
+      search.value = "";
+      render();
+    } else {
+      void invoke("hide");
+    }
+  }
+}
+
+document.addEventListener("keydown", handleKey);
 find("lock").addEventListener("click", () => {
-  void attempt(async () => {
-    await invoke("lock");
-    setStatus("");
-    showLocked();
-  });
+  void attempt(lock);
 });
 for (const button of document.querySelectorAll(".sign-out")) {
   button.addEventListener("click", () => {
-    void attempt(async () => {
-      await invoke("sign_out");
-      showError("signed_out");
-    });
+    void attempt(signOut);
   });
 }
 

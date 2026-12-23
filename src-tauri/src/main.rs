@@ -78,6 +78,7 @@ fn main() {
             commands::touch,
             commands::copy_password,
             commands::copy_login,
+            commands::hide,
             commands::open_website,
         ])
         .setup(|app| {

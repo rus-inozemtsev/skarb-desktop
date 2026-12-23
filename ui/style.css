@@ -153,6 +153,15 @@ button:disabled {
   font-size: 13px;
 }
 
+kbd {
+  font: inherit;
+  opacity: 0.7;
+}
+
+#hints {
+  font-size: 12px;
+}
+
 footer {
   display: flex;
   gap: 16px;
