@@ -26,6 +26,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": ["app", "dmg"],
     "category": "Utility",
     "icon": [
@@ -37,6 +38,14 @@
     ],
     "macOS": {
       "signingIdentity": "-"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJFRkE1MjRCQTFGMzExRTgKUldUb0VmT2hTMUw2dnVvQkFVQSs0N09zaWptbVNqbTB5OXozMnBLR0FMaS9mM0JsVzdzY3RsRHcK",
+      "endpoints": [
+        "https://github.com/rus-inozemtsev/skarb-desktop/releases/latest/download/latest.json"
+      ]
     }
   }
 }

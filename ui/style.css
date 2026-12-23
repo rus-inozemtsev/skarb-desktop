@@ -173,6 +173,12 @@ footer .link:first-child {
   margin-right: auto;
 }
 
+#update {
+  margin-bottom: 8px;
+  color: var(--foreground);
+  font-weight: 600;
+}
+
 #status {
   min-height: 36px;
   padding: 0 16px 12px;

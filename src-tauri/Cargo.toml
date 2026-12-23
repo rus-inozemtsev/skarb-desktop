@@ -1,6 +1,6 @@
 [package]
 name = "skarb"
-version = "0.2.0"
+version = "0.3.0"
 description = "Password manager that encrypts entries on this computer"
 license = "Apache-2.0"
 edition = "2024"
@@ -31,6 +31,7 @@ serde_json = "1"
 sha2 = "0.11"
 tauri = { version = "2", features = [] }
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-updater = "2"
 unicode-normalization = "0.1"
 ureq = { version = "3", features = ["json"] }
 url = "2"

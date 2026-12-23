@@ -11,7 +11,7 @@ use crate::{
     error::AppError,
     open_url,
     session::{self, EntryDetails, EntryVersion, Summary},
-    store, sync, window,
+    store, sync, updates, window,
 };
 
 type Result<T> = std::result::Result<T, AppError>;
@@ -162,4 +162,16 @@ pub fn hide(app: AppHandle) {
 #[tauri::command(async)]
 pub fn open_website() -> Result<()> {
     open_url(SKARB_URL)
+}
+
+/// Returns the number of the new version, if one was found.
+#[tauri::command]
+pub fn get_update() -> Option<String> {
+    updates::available()
+}
+
+/// Installs the new version and restarts the app.
+#[tauri::command]
+pub async fn install_update(app: AppHandle) -> Result<()> {
+    updates::install(&app).await
 }

@@ -16,6 +16,7 @@ mod service;
 mod session;
 mod store;
 mod sync;
+mod updates;
 mod window;
 
 use std::{process::Command, thread, time::Duration};
@@ -71,6 +72,7 @@ fn watch_activity(app: AppHandle) {
 fn main() {
     tauri::Builder::default()
         .plugin(Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::get_status,
             commands::is_signed_in,
@@ -93,10 +95,13 @@ fn main() {
             commands::copy_login,
             commands::hide,
             commands::open_website,
+            commands::get_update,
+            commands::install_update,
         ])
         .setup(|app| {
             store::set_directory(tauri::Manager::path(app).app_data_dir()?);
             watch_activity(app.handle().clone());
+            updates::watch(app.handle().clone());
             let shortcut = get_shortcut();
             let registration =
                 app.global_shortcut()

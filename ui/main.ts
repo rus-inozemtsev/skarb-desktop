@@ -92,6 +92,8 @@ let syncCode = "";
 let isSyncing = false;
 let isSyncNeeded = false;
 let edited: { id: string; version: string } | null = null;
+let newVersion: string | null = null;
+let isInstalling = false;
 let runMessageAction = async () => {};
 let runMessageOther = () => {};
 
@@ -124,6 +126,35 @@ function setStatus(text: string, isError = false) {
   status.classList.toggle("error", isError);
 }
 
+/** Shows the button that installs the new version, except next to an open form. */
+function showUpdate() {
+  const button = find("update");
+  button.hidden = !newVersion || screen === "editor";
+  button.innerHTML = "Install the update <kbd>⇧⌘U</kbd>";
+  button.title = `Version ${newVersion}`;
+}
+
+/** Finds out whether there is a new version. */
+async function checkUpdate() {
+  newVersion = await invoke<string | null>("get_update");
+  showUpdate();
+}
+
+/** Installs the new version and restarts the app. */
+async function installUpdate() {
+  if (find("update").hidden || isInstalling) {
+    return;
+  }
+  isInstalling = true;
+  setStatus("Installing the update. The app will restart.");
+  try {
+    await invoke("install_update");
+    setStatus("");
+  } finally {
+    isInstalling = false;
+  }
+}
+
 /** Erases the forms with secrets. */
 function clearForms() {
   for (const form of document.querySelectorAll("form")) {
@@ -139,6 +170,7 @@ function show(next: Screen, focused?: HTMLElement) {
   for (const id of SCREENS) {
     find(id).hidden = id !== next;
   }
+  showUpdate();
   focused?.focus();
 }
 
@@ -731,6 +763,7 @@ const FORM_KEYS: Record<string, () => void> = {
  * - skips keys that the list has handled
  * - runs the action of a key with Command if the vault is open
  * - signs in or out with Shift, Command and L
+ * - installs the new version with Shift, Command and U
  * - runs the action of a key with Option in the form
  * - submits the form with Command and Enter
  * - goes back with Escape
@@ -748,6 +781,9 @@ function handleKey(event: KeyboardEvent) {
     if (isOpen) {
       void attempt(toggleAccount);
     }
+  } else if (isCommand && event.shiftKey && event.code === "KeyU") {
+    event.preventDefault();
+    void attempt(installUpdate);
   } else if (isCommand && !event.shiftKey && command) {
     event.preventDefault();
     if (isOpen && !(event.code === "KeyN" && screen === "editor")) {
@@ -788,6 +824,7 @@ onClick("change-password", changePassword);
 onClick("website", () => invoke("open_website"));
 onClick("reveal", FORM_KEYS.KeyV);
 onClick("generate", generate);
+onClick("update", installUpdate);
 for (const id of [
   "create-cancel",
   "join-cancel",
@@ -821,4 +858,6 @@ void listen("locked", () => {
   setStatus("");
   showLocked();
 });
+void listen("update", checkUpdate);
+void attempt(checkUpdate);
 void attempt(start);

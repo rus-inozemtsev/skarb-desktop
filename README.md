@@ -23,6 +23,7 @@ Everything works from the keyboard:
 | `⌥V`          | Shows or hides the password in the form                 |
 | `⌘L`          | Locks the vault                                         |
 | `⇧⌘L`         | Signs in or out                                         |
+| `⇧⌘U`         | Installs a new version when there is one                |
 | `⌘,`          | Opens the account, the master password and the deletion |
 | `Esc`         | Goes back or clears the search, then hides the window   |
 
@@ -53,7 +54,8 @@ The master password of a vault in an account is changed on the website.
 - The master password never leaves the app. The decrypted passwords stay in the Rust process. The window receives names, addresses and logins, and the password and the notes of one entry while its form is open.
 - The app signs in with OAuth and PKCE. The refresh token is in the keychain. It gives access only to encrypted data.
 - A copied password is marked as concealed, so clipboard managers that support [nspasteboard.org](https://nspasteboard.org) do not save it.
-- Without a sign-in the app sends no requests.
+- Without a sign-in the app sends only requests for updates. At launch and every few hours it asks GitHub for the number of the latest version. The requests contain nothing about the vault.
+- An update is installed only when the user asks for it, and only if it is signed with the key of the developer.
 
 ## Development
 
@@ -84,7 +86,7 @@ cargo clippy --all-targets -- -D warnings && cargo test
 
 ## Release
 
-The release uses the Developer ID certificate in the login keychain and the variables `APPLE_SIGNING_IDENTITY`, `APPLE_API_ISSUER`, `APPLE_API_KEY` and `APPLE_API_KEY_PATH` from `~/.tauri/sontsa-desktop.env`.
+The release uses the Developer ID certificate in the login keychain and the variables `APPLE_SIGNING_IDENTITY`, `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_PATH`, `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` from `~/.tauri/skarb-desktop.env`. The last two sign the updates. Installed apps accept only updates with this key, so keep a copy of it.
 
 1. Change `version` in `package.json` and commit it.
 2. Run `bun release:build`. It builds, signs and notarizes the app.
