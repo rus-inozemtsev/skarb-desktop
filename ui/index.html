@@ -12,8 +12,18 @@
       <img src="../src-tauri/icons/mark.svg" alt="" width="96" height="86" />
       <h1 id="message-title"></h1>
       <p id="message-text"></p>
-      <button id="message-action" type="button" class="primary"></button>
-      <button id="message-retry" type="button" class="link">Check again</button>
+      <button
+        tabindex="0"
+        id="message-action"
+        type="button"
+        class="primary"
+      ></button>
+      <button
+        tabindex="0"
+        id="message-other"
+        type="button"
+        class="link"
+      ></button>
     </main>
 
     <main id="locked" class="screen" hidden>
@@ -21,9 +31,97 @@
       <form id="unlock-form">
         <label for="password">Master password</label>
         <input id="password" type="password" autocomplete="off" required />
-        <button id="unlock" type="submit" class="primary">Unlock</button>
+        <button tabindex="0" type="submit" class="primary">Unlock</button>
       </form>
-      <button type="button" class="link sign-out" title="⇧⌘L">Sign out</button>
+      <button tabindex="0" id="forget" type="button" class="link">
+        Forgot the master password?
+      </button>
+    </main>
+
+    <main id="create" class="screen" hidden>
+      <h1>Choose a master password</h1>
+      <p>
+        It encrypts your entries on this Mac and never leaves it. No account is
+        needed.
+      </p>
+      <form id="create-form">
+        <label for="new-password">Master password, 12 characters or more</label>
+        <input
+          id="new-password"
+          type="password"
+          autocomplete="off"
+          minlength="12"
+          required
+        />
+        <label for="new-password-again">Once more</label>
+        <input
+          id="new-password-again"
+          type="password"
+          autocomplete="off"
+          required
+        />
+        <label class="check">
+          <input id="understand" type="checkbox" tabindex="0" required />
+          <span>If I forget it, nobody can recover my passwords</span>
+        </label>
+        <button tabindex="0" type="submit" class="primary">Create vault</button>
+      </form>
+      <button tabindex="0" id="create-cancel" type="button" class="link">
+        Back
+      </button>
+    </main>
+
+    <main id="join" class="screen" hidden>
+      <h1>Your account has another vault or master password</h1>
+      <p>
+        Enter the master password that you use on the website. The entries of
+        this Mac will be added to the account, and this password will open them.
+      </p>
+      <form id="join-form">
+        <label for="account-password">Master password of the account</label>
+        <input
+          id="account-password"
+          type="password"
+          autocomplete="off"
+          required
+        />
+        <button tabindex="0" type="submit" class="primary">Join</button>
+      </form>
+      <button tabindex="0" id="join-cancel" type="button" class="link">
+        Not now
+      </button>
+    </main>
+
+    <main id="change" class="screen" hidden>
+      <h1>Change master password</h1>
+      <form id="change-form">
+        <label for="current-password">Current master password</label>
+        <input
+          id="current-password"
+          type="password"
+          autocomplete="off"
+          required
+        />
+        <label for="next-password">New one, 12 characters or more</label>
+        <input
+          id="next-password"
+          type="password"
+          autocomplete="off"
+          minlength="12"
+          required
+        />
+        <label for="next-password-again">Once more</label>
+        <input
+          id="next-password-again"
+          type="password"
+          autocomplete="off"
+          required
+        />
+        <button tabindex="0" type="submit" class="primary">Change</button>
+      </form>
+      <button tabindex="0" id="change-cancel" type="button" class="link">
+        Cancel
+      </button>
     </main>
 
     <main id="open" hidden>
@@ -38,17 +136,100 @@
       <ul id="entries" role="listbox" aria-label="Entries"></ul>
       <p id="empty" class="muted" hidden></p>
       <p id="hints" class="muted">
-        ↑↓ select · ↩ copy password · ⇧↩ copy login
+        ↩ copy password · ⇧↩ copy login · ⌘↩ edit · ⌘⌫ delete
       </p>
       <footer>
-        <button id="website" type="button" class="link">
-          Add or edit <kbd>⌘N</kbd>
+        <button tabindex="0" id="add" type="button" class="link">
+          Add <kbd>⌘N</kbd>
         </button>
-        <button id="lock" type="button" class="link">Lock <kbd>⌘L</kbd></button>
-        <button type="button" class="link sign-out" title="⇧⌘L">
-          Sign out
+        <button tabindex="0" id="sync" type="button" class="link"></button>
+        <button tabindex="0" id="lock" type="button" class="link">
+          Lock <kbd>⌘L</kbd>
+        </button>
+        <button tabindex="0" id="more" type="button" class="link">
+          More <kbd>⌘,</kbd>
         </button>
       </footer>
+    </main>
+
+    <main id="editor" hidden>
+      <form id="editor-form">
+        <h1 id="editor-title"></h1>
+        <label for="entry-name">Name</label>
+        <input
+          id="entry-name"
+          maxlength="200"
+          pattern=".*\S.*"
+          autocomplete="off"
+          required
+        />
+        <label for="entry-url">Website address</label>
+        <input
+          id="entry-url"
+          type="url"
+          maxlength="2000"
+          placeholder="https://"
+          autocomplete="off"
+        />
+        <label for="entry-login">Login</label>
+        <input
+          id="entry-login"
+          maxlength="500"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
+        />
+        <div class="row">
+          <label for="entry-password">Password</label>
+          <button tabindex="0" id="reveal" type="button" class="link">
+            Show
+          </button>
+          <button tabindex="0" id="generate" type="button" class="link">
+            Generate <kbd>⌥G</kbd>
+          </button>
+        </div>
+        <input
+          id="entry-password"
+          type="password"
+          maxlength="1000"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
+        />
+        <label for="entry-notes">Notes</label>
+        <textarea
+          id="entry-notes"
+          rows="3"
+          maxlength="5000"
+          autocomplete="off"
+        ></textarea>
+        <div class="row">
+          <button tabindex="0" type="submit" class="primary">
+            Save <kbd>⌘↩</kbd>
+          </button>
+          <button tabindex="0" id="editor-cancel" type="button" class="link">
+            Cancel <kbd>esc</kbd>
+          </button>
+        </div>
+      </form>
+    </main>
+
+    <main id="settings" class="screen" hidden>
+      <h1>Skarb</h1>
+      <p id="settings-text"></p>
+      <button tabindex="0" id="account" type="button" class="primary"></button>
+      <button tabindex="0" id="change-password" type="button" class="link">
+        Change master password
+      </button>
+      <button tabindex="0" id="website" type="button" class="link">
+        Open the website
+      </button>
+      <button tabindex="0" id="delete-vault" type="button" class="link">
+        Delete the vault from this Mac
+      </button>
+      <button tabindex="0" id="settings-close" type="button" class="link">
+        Back <kbd>esc</kbd>
+      </button>
     </main>
 
     <p id="status" role="status"></p>

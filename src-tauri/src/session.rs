@@ -1,46 +1,71 @@
 //! @see https://doc.rust-lang.org/std/sync/struct.Mutex.html
+//! @see https://docs.rs/uuid/latest/uuid/struct.Uuid.html#method.new_v4
 
 use std::{
     sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, SystemTime},
 };
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::{
     clipboard,
-    crypto::{self, Entry, Key},
+    crypto::{self, Entry, Key, Vault},
     error::AppError,
-    service,
+    store::{self, DeletedItem, LocalItem, Store},
 };
 
 /// Time without activity after which the vault is locked.
 const IDLE_LIMIT: Duration = Duration::from_secs(10 * 60);
 
+/// Addition to the name of an entry that was changed on this computer and in the account.
+const CONFLICT_MARK: &str = "(from this Mac)";
+
+/// Smallest number of characters in a new master password.
+const MIN_PASSWORD_LENGTH: usize = 12;
+
 /// Open vault. Its secrets are erased from memory when it is dropped.
-struct OpenVault {
-    key: Key,
+pub struct OpenVault {
+    pub key: Key,
+    pub store: Store,
     entries: Vec<(String, Entry)>,
-    damaged: usize,
     last_activity: SystemTime,
 }
 
-/// Fields of an entry that the window shows. The password is not among them.
+/// Fields of an entry that the list shows. The password and the notes are not among them.
 #[derive(Serialize)]
 pub struct EntrySummary {
-    id: String,
-    name: String,
-    url: String,
-    login: String,
-    has_password: bool,
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub login: String,
+    pub has_password: bool,
 }
 
-/// List of the entries for the window.
+/// Open vault for the window.
 #[derive(Serialize)]
 pub struct Summary {
-    entries: Vec<EntrySummary>,
+    pub entries: Vec<EntrySummary>,
     /// Number of entries that could not be decrypted.
-    damaged: usize,
+    pub damaged: usize,
+    /// Whether the vault belongs to an account.
+    pub is_linked: bool,
+}
+
+/// Entry for the form that edits it.
+#[derive(Serialize)]
+pub struct EntryDetails {
+    pub entry: Entry,
+    /// Ciphertext of the entry, which differs for every saved version.
+    pub version: String,
+}
+
+/// Version of an entry that the user edited.
+#[derive(Deserialize)]
+pub struct EntryVersion {
+    pub id: String,
+    pub version: String,
 }
 
 /// Current open vault, or nothing if the vault is locked.
@@ -50,70 +75,148 @@ fn lock_state() -> MutexGuard<'static, Option<OpenVault>> {
     VAULT.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Loads and decrypts the entries, and counts the damaged ones.
-fn load_entries(key: &Key) -> Result<(Vec<(String, Entry)>, usize), AppError> {
-    let items = service::load_items()?;
-    let total = items.len();
-    let mut entries: Vec<_> = items
-        .into_iter()
+/// Decrypts the entries of a store and sorts them by name.
+fn decrypt_entries(key: &Key, store: &Store) -> Vec<(String, Entry)> {
+    let mut entries: Vec<_> = store
+        .items
+        .iter()
         .filter_map(|item| {
             let entry = crypto::decrypt_entry(key, &item.id, &item.data)?;
-            Some((item.id, entry))
+            Some((item.id.clone(), entry))
         })
         .collect();
     entries.sort_by_cached_key(|(_, entry)| entry.name.to_lowercase());
-    let damaged = total - entries.len();
-    Ok((entries, damaged))
+    entries
 }
 
-/// Describes the open vault for the window.
-fn summarize(vault: &OpenVault) -> Summary {
-    Summary {
-        entries: vault
-            .entries
-            .iter()
-            .map(|(id, entry)| EntrySummary {
-                id: id.clone(),
-                name: entry.name.clone(),
-                url: entry.url.clone(),
-                login: entry.login.clone(),
-                has_password: !entry.password.is_empty(),
-            })
-            .collect(),
-        damaged: vault.damaged,
+impl OpenVault {
+    /// Opens a store with its key.
+    fn new(key: Key, store: Store) -> Self {
+        Self {
+            entries: decrypt_entries(&key, &store),
+            key,
+            store,
+            last_activity: SystemTime::now(),
+        }
+    }
+
+    /// Writes a new state of the store to the disk and then shows it.
+    pub fn commit(&mut self, store: Store) -> Result<(), AppError> {
+        self.commit_with_key(self.key.clone(), store)
+    }
+
+    /// Writes a state of the store that is encrypted with another key.
+    pub fn commit_with_key(&mut self, key: Key, store: Store) -> Result<(), AppError> {
+        store::save(&store)?;
+        self.entries = decrypt_entries(&key, &store);
+        self.key = key;
+        self.store = store;
+        Ok(())
+    }
+
+    /// Describes the vault for the window.
+    pub fn summarize(&self) -> Summary {
+        Summary {
+            entries: self
+                .entries
+                .iter()
+                .map(|(id, entry)| EntrySummary {
+                    id: id.clone(),
+                    name: entry.name.clone(),
+                    url: entry.url.clone(),
+                    login: entry.login.clone(),
+                    has_password: !entry.password.is_empty(),
+                })
+                .collect(),
+            damaged: self.store.items.len() - self.entries.len(),
+            is_linked: self.store.owner.is_some(),
+        }
     }
 }
 
-/// Opens the vault with the master password and returns its entries.
-pub fn unlock(password: &str) -> Result<Summary, AppError> {
-    let key = crypto::open_vault(&service::load_vault()?, password)?;
-    let (entries, damaged) = load_entries(&key)?;
-    let vault = OpenVault {
-        key,
-        entries,
-        damaged,
-        last_activity: SystemTime::now(),
-    };
-    let summary = summarize(&vault);
-    *lock_state() = Some(vault);
-    Ok(summary)
+/// Runs an action with the open vault.
+pub fn with_vault<T>(
+    action: impl FnOnce(&mut OpenVault) -> Result<T, AppError>,
+) -> Result<T, AppError> {
+    action(lock_state().as_mut().ok_or(AppError::Locked)?)
 }
 
-/// Loads the entries of the open vault again.
+/// Replaces the open vault and returns its description.
+fn open(key: Key, store: Store) -> Summary {
+    let vault = OpenVault::new(key, store);
+    let summary = vault.summarize();
+    *lock_state() = Some(vault);
+    summary
+}
+
+/// Checks the length of a new master password.
+fn check_new_password(password: &str) -> Result<(), AppError> {
+    if password.chars().count() < MIN_PASSWORD_LENGTH {
+        return Err(AppError::other("the master password is too short"));
+    }
+    Ok(())
+}
+
+/// Creates a vault on this computer and opens it.
+pub fn create(password: &str) -> Result<Summary, AppError> {
+    check_new_password(password)?;
+    let key = crypto::generate_key()?;
+    let vault = crypto::wrap_key(&key, password)?;
+    if store::exists()? {
+        return Err(AppError::VaultExists);
+    }
+    let store = Store::new(vault, None);
+    store::save(&store)?;
+    Ok(open(key, store))
+}
+
+/// Opens the vault of this computer with the master password.
 ///
-/// - copies the key to leave the vault available during the request
-/// - replaces the entries if the vault is still open
-pub fn refresh() -> Result<Summary, AppError> {
-    let key = lock_state()
-        .as_ref()
-        .map(|vault| vault.key.clone())
-        .ok_or(AppError::Locked)?;
-    let (entries, damaged) = load_entries(&key)?;
+/// - reads the vault from the disk
+/// - if the password is wrong, tries it with the vault that the given function returns
+/// - saves that vault if it has the same key
+pub fn unlock(
+    password: &str,
+    find_changed: impl FnOnce(&Store) -> Option<Vault>,
+) -> Result<Summary, AppError> {
+    let mut store = store::load()?.ok_or(AppError::NoVault)?;
+    let key = match crypto::open_vault(&store.vault, password) {
+        Err(AppError::WrongPassword) => {
+            let vault = find_changed(&store).ok_or(AppError::WrongPassword)?;
+            let key = crypto::open_vault(&vault, password)?;
+            if !store.items.is_empty() && decrypt_entries(&key, &store).is_empty() {
+                return Err(AppError::WrongPassword);
+            }
+            store.vault = vault;
+            store::save(&store)?;
+            key
+        }
+        result => result?,
+    };
+    Ok(open(key, store))
+}
+
+/// Changes the master password of a vault that is not in an account.
+pub fn change_password(current: &str, next: &str) -> Result<(), AppError> {
+    check_new_password(next)?;
+    let vault = with_vault(|vault| Ok(vault.store.vault.clone()))?;
+    let changed = crypto::wrap_key(&crypto::open_vault(&vault, current)?, next)?;
+    with_vault(|open| {
+        if open.store.owner.is_some() || open.store.vault != vault {
+            return Err(AppError::other("the vault is in an account"));
+        }
+        let mut store = open.store.clone();
+        store.vault = changed;
+        open.commit(store)
+    })
+}
+
+/// Deletes the vault from this computer.
+pub fn forget() -> Result<(), AppError> {
     let mut state = lock_state();
-    let vault = state.as_mut().ok_or(AppError::Locked)?;
-    vault.entries = entries;
-    vault.damaged = damaged;
-    Ok(summarize(vault))
+    store::delete()?;
+    *state = None;
+    Ok(())
 }
 
 /// Forgets the key and the entries.
@@ -144,18 +247,30 @@ pub fn lock_if_idle() -> bool {
 }
 
 /// Runs an action with an entry of the open vault.
-fn with_entry(
+fn with_entry<T>(
     id: &str,
-    action: impl FnOnce(&Entry) -> Result<(), AppError>,
-) -> Result<(), AppError> {
-    let state = lock_state();
-    let vault = state.as_ref().ok_or(AppError::Locked)?;
-    let (_, entry) = vault
-        .entries
-        .iter()
-        .find(|(entry_id, _)| entry_id == id)
-        .ok_or_else(|| AppError::other("the entry does not exist"))?;
-    action(entry)
+    action: impl FnOnce(&Entry) -> Result<T, AppError>,
+) -> Result<T, AppError> {
+    with_vault(|vault| {
+        let (_, entry) = vault
+            .entries
+            .iter()
+            .find(|(entry_id, _)| entry_id == id)
+            .ok_or_else(|| AppError::other("the entry does not exist"))?;
+        action(entry)
+    })
+}
+
+/// Returns all fields of an entry with its version.
+pub fn get_entry(id: &str) -> Result<EntryDetails, AppError> {
+    let entry = with_entry(id, |entry| Ok(entry.clone()))?;
+    with_vault(|vault| {
+        let item = vault.store.items.iter().find(|item| item.id == id);
+        Ok(EntryDetails {
+            entry,
+            version: item.map(|item| item.data.clone()).unwrap_or_default(),
+        })
+    })
 }
 
 /// Copies the password of an entry.
@@ -168,41 +283,86 @@ pub fn copy_login(id: &str) -> Result<(), AppError> {
     with_entry(id, |entry| clipboard::copy_text(&entry.login))
 }
 
+/// Marks an entry whose other version is also in the vault.
+pub fn mark_conflict(entry: &mut Entry) {
+    entry.name = format!("{} {CONFLICT_MARK}", entry.name);
+}
+
+/// Encrypts an entry under a new identifier.
+pub fn encrypt_new(key: &Key, entry: &Entry) -> Result<LocalItem, AppError> {
+    let id = Uuid::new_v4().to_string();
+    Ok(LocalItem {
+        data: crypto::encrypt_entry(key, &id, entry)?,
+        id,
+        revision: 0,
+        is_changed: true,
+    })
+}
+
+/// Saves an entry on this computer and returns its identifier.
+///
+/// - replaces the edited version of an entry
+/// - adds a new entry if there is no edited version or the vault has another one now
+/// - marks the entry as changed for the account
+pub fn save_entry(edited: Option<EntryVersion>, entry: &Entry) -> Result<String, AppError> {
+    with_vault(|vault| {
+        let mut store = vault.store.clone();
+        let current = edited.as_ref().and_then(|edited| {
+            store
+                .items
+                .iter_mut()
+                .find(|item| item.id == edited.id && item.data == edited.version)
+        });
+        let id = if let Some(item) = current {
+            item.data = crypto::encrypt_entry(&vault.key, &item.id, entry)?;
+            item.is_changed = true;
+            item.id.clone()
+        } else {
+            let mut entry = entry.clone();
+            if edited.is_some() {
+                mark_conflict(&mut entry);
+            }
+            let item = encrypt_new(&vault.key, &entry)?;
+            let id = item.id.clone();
+            store.items.push(item);
+            id
+        };
+        vault.commit(store)?;
+        Ok(id)
+    })
+}
+
+/// Deletes an entry from this computer and remembers it if the vault is in an account.
+pub fn delete_entry(id: &str) -> Result<(), AppError> {
+    with_vault(|vault| {
+        let mut store = vault.store.clone();
+        let index = store
+            .items
+            .iter()
+            .position(|item| item.id == id)
+            .ok_or_else(|| AppError::other("the entry does not exist"))?;
+        let item = store.items.remove(index);
+        if store.owner.is_some() {
+            store.deleted.push(DeletedItem {
+                id: item.id,
+                revision: item.revision,
+            });
+        }
+        vault.commit(store)
+    })
+}
+
+/// Returns the description of the open vault.
+pub fn summarize() -> Result<Summary, AppError> {
+    with_vault(|vault| Ok(vault.summarize()))
+}
+
+/// Moves the time of the last activity to the past, so that the vault can be locked.
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::account;
-
-    #[test]
-    #[ignore = "needs the service with the sample vault and an auth server that signs in without a user"]
-    fn signs_in_and_copies_a_password() {
-        account::sign_in(|page| {
-            let page = page.to_string();
-            std::thread::spawn(move || ureq::get(&page).call().unwrap());
-            Ok(())
-        })
-        .unwrap();
-        assert!(matches!(unlock("wrong"), Err(AppError::WrongPassword)));
-        assert!(matches!(refresh(), Err(AppError::Locked)));
-
-        let sample: serde_json::Value =
-            serde_json::from_str(include_str!("../tests/website.json")).unwrap();
-        let summary = unlock(sample["password"].as_str().unwrap()).unwrap();
-        assert_eq!(summary.entries[0].name, "Пошта");
-        assert!(!serde_json::to_string(&summary).unwrap().contains("horse"));
-
-        account::expire_access_token();
-        let id = &refresh().unwrap().entries[0].id;
-        copy_password(id).unwrap();
-        assert_eq!(clipboard::read_text().unwrap(), "correct horse é");
-        clipboard::clear_secret();
-        assert!(clipboard::read_text().is_none());
-
-        assert!(!lock_if_idle());
-        lock_state().as_mut().unwrap().last_activity -= IDLE_LIMIT;
-        assert!(lock_if_idle());
-        assert!(matches!(copy_password(id), Err(AppError::Locked)));
-        account::sign_out().unwrap();
-        assert!(matches!(unlock("any"), Err(AppError::SignedOut)));
-    }
+pub fn expire() {
+    with_vault(|vault| {
+        vault.last_activity -= IDLE_LIMIT;
+        Ok(())
+    })
+    .unwrap();
 }

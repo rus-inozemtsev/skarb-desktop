@@ -114,6 +114,32 @@ pub fn access_token() -> Result<String, AppError> {
     accept_tokens(&mut access, result?)
 }
 
+/// Claims of an access token that the app reads.
+#[derive(Deserialize)]
+struct Claims {
+    sub: String,
+}
+
+/// Returns the identifier of the signed-in user from the access token.
+pub fn user_id() -> Result<String, AppError> {
+    let token = access_token()?;
+    let payload = token
+        .split('.')
+        .nth(1)
+        .ok_or_else(|| AppError::other("the access token has no payload"))?;
+    let bytes = BASE64_URL_SAFE_NO_PAD
+        .decode(payload)
+        .map_err(AppError::other)?;
+    serde_json::from_slice::<Claims>(&bytes)
+        .map(|claims| claims.sub)
+        .map_err(AppError::other)
+}
+
+/// Checks that the app has a refresh token.
+pub fn is_signed_in() -> Result<bool, AppError> {
+    keychain::load().map(|token| token.is_some())
+}
+
 /// Marks the current access token as expired.
 pub fn expire_access_token() {
     *lock_access() = None;

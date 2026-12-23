@@ -14,6 +14,16 @@ pub enum AppError {
     SignInCancelled,
     /// The user has not created a vault.
     NoVault,
+    /// There is already a vault on this computer.
+    VaultExists,
+    /// The vault of the account has another master password or another key.
+    JoinNeeded,
+    /// The vault on this computer belongs to another account.
+    OtherAccount,
+    /// The vault was deleted from the account.
+    VaultDeleted,
+    /// The account has the largest number of entries.
+    TooManyItems,
     /// The vault is locked.
     Locked,
     /// The master password does not open the vault.
@@ -38,6 +48,11 @@ impl AppError {
             Self::SignedOut => "signed_out",
             Self::SignInCancelled => "sign_in_cancelled",
             Self::NoVault => "no_vault",
+            Self::VaultExists => "vault_exists",
+            Self::JoinNeeded => "join_needed",
+            Self::OtherAccount => "other_account",
+            Self::VaultDeleted => "vault_deleted",
+            Self::TooManyItems => "too_many_items",
             Self::Locked => "locked",
             Self::WrongPassword => "wrong_password",
             Self::UnknownScheme => "unknown_scheme",

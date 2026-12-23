@@ -7,7 +7,11 @@ use security_framework::passwords::{
 use crate::{config::CLIENT_ID, error::AppError};
 
 /// Name of the keychain item with the refresh token.
-const SERVICE: &str = "by.plotno.skarb";
+const SERVICE: &str = if cfg!(test) {
+    "by.plotno.skarb.test"
+} else {
+    "by.plotno.skarb"
+};
 
 /// Status of the keychain about a missing item.
 const NOT_FOUND: i32 = -25300;

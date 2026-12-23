@@ -4,8 +4,9 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { generatePassword } from "./generator";
 
-/** Entry of the vault without its password. */
+/** Entry in the list, without its password and notes. */
 interface Entry {
   id: string;
   name: string;
@@ -14,21 +15,48 @@ interface Entry {
   has_password: boolean;
 }
 
-/** Answer of the commands that load the entries. */
+/** Entry in the form. */
+interface EntryDetails {
+  entry: {
+    name: string;
+    url: string;
+    login: string;
+    password: string;
+    notes: string;
+  };
+  version: string;
+}
+
+/** Open vault. */
 interface Summary {
   entries: Entry[];
   damaged: number;
+  is_linked: boolean;
 }
 
-/** Full-window message with an action. */
+/** Full-window message with an action and a way out. */
 interface Message {
   title: string;
   text: string;
   action: string;
   run: () => Promise<void>;
+  other: string;
+  runOther: () => void;
 }
 
-type Screen = "loading" | "message" | "locked" | "open";
+const SCREENS = [
+  "loading",
+  "message",
+  "locked",
+  "create",
+  "join",
+  "change",
+  "open",
+  "editor",
+  "settings",
+] as const;
+
+type Screen = (typeof SCREENS)[number];
 
 /** Texts of the errors by their codes. */
 const ERRORS: Record<string, string> = {
@@ -36,22 +64,58 @@ const ERRORS: Record<string, string> = {
   wrong_password: "Wrong master password",
   unknown_scheme: "Update the app to open this vault",
   offline: "No connection",
+  signed_out: "Not signed in",
+  vault_exists: "This Mac already has a vault",
+  too_many_items: "The account has the largest number of entries",
+  other_account:
+    "This vault belongs to another account. Sign in to that one to sync.",
+  vault_deleted:
+    "The vault was deleted from the account. This Mac keeps its copy.",
+};
+
+/** Labels of the state of the synchronization by the codes of its errors. */
+const SYNC_LABELS: Record<string, string> = {
+  signed_out: "Sign in to sync",
+  vault_deleted: "Sign in to sync",
+  offline: "Offline",
+  join_needed: "Finish syncing",
+  other_account: "Another account",
+  too_many_items: "Account is full",
 };
 
 let entries: Entry[] = [];
 let selectedId: string | null = null;
 let screen: Screen = "loading";
+let isOpen = false;
+let isLinked = false;
+let syncCode = "";
+let isSyncing = false;
+let isSyncNeeded = false;
+let edited: { id: string; version: string } | null = null;
 let runMessageAction = async () => {};
+let runMessageOther = () => {};
 
 /** Finds an element of the page by its identifier. */
 function find<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
 }
 
-const password = find<HTMLInputElement>("password");
-const search = find<HTMLInputElement>("search");
-const unlockButton = find<HTMLButtonElement>("unlock");
+/** Finds an input field by its identifier. */
+const field = (id: string) => find<HTMLInputElement>(id);
+
+const password = field("password");
+const search = field("search");
 const list = find("entries");
+const entryPassword = field("entry-password");
+
+/** Fields of the entry form by the names of the fields of an entry. */
+const ENTRY_FIELDS = {
+  name: field("entry-name"),
+  url: field("entry-url"),
+  login: field("entry-login"),
+  password: entryPassword,
+  notes: field("entry-notes"),
+};
 
 /** Shows a short text at the bottom of the window. */
 function setStatus(text: string, isError = false) {
@@ -60,67 +124,75 @@ function setStatus(text: string, isError = false) {
   status.classList.toggle("error", isError);
 }
 
-/** Opens one of the screens. */
-function show(next: Screen) {
+/** Erases the forms with secrets. */
+function clearForms() {
+  for (const form of document.querySelectorAll("form")) {
+    form.reset();
+  }
+  edited = null;
+}
+
+/** Opens one of the screens and erases the forms of the others. */
+function show(next: Screen, focused?: HTMLElement) {
   screen = next;
-  for (const id of ["loading", "message", "locked", "open"]) {
+  clearForms();
+  for (const id of SCREENS) {
     find(id).hidden = id !== next;
   }
+  focused?.focus();
 }
 
 /** Opens the screen with a message. */
-function showMessage({ title, text, action, run }: Message) {
-  find("message-title").textContent = title;
-  find("message-text").textContent = text;
-  find("message-action").textContent = action;
-  runMessageAction = run;
-  show("message");
-  find("message-action").focus();
+function showMessage(message: Message) {
+  setStatus("");
+  find("message-title").textContent = message.title;
+  find("message-text").textContent = message.text;
+  find("message-action").textContent = message.action;
+  find("message-other").textContent = message.other;
+  runMessageAction = message.run;
+  runMessageOther = message.runOther;
+  show("message", find("message-action"));
 }
 
 /** Opens the screen with the master password and forgets the entries. */
 function showLocked() {
+  isOpen = false;
   entries = [];
   list.replaceChildren();
   search.value = "";
-  password.value = "";
-  show("locked");
-  password.focus();
+  show("locked", password);
 }
 
-/** Signs in through the browser and checks the vault. */
-async function signIn() {
-  setStatus("Finish signing in in the browser");
-  await invoke("sign_in");
+/** Opens the list of the entries. */
+function showList() {
+  show("open");
+  render();
+  search.focus();
+}
+
+/** Opens the first screen of a computer without a vault. */
+function showWelcome() {
+  showMessage({
+    title: "Your passwords stay on this Mac",
+    text: "Create an encrypted vault. It works without an account and without a connection.",
+    action: "Create a vault",
+    run: async () => showCreate(),
+    other: "I have an account, sign in",
+    runOther: () => void attempt(signIn),
+  });
+}
+
+/** Opens the form with a new master password. */
+function showCreate() {
   setStatus("");
-  await checkVault();
+  show("create", field("new-password"));
 }
 
-/**
- * Shows an error.
- *
- * - opens the screen that lets the user fix a missing sign-in, vault or key
- * - otherwise shows the text of the error
- */
+/** Shows an error, or opens the locked vault if the key is gone. */
 function showError(error: unknown) {
   const code = String(error);
-  if (code === "signed_out") {
+  if (code === "locked") {
     setStatus("");
-    showMessage({
-      title: "Sign in to Skarb",
-      text: "The sign-in page opens in the browser.",
-      action: "Sign in",
-      run: signIn,
-    });
-  } else if (code === "no_vault") {
-    setStatus("");
-    showMessage({
-      title: "Create a vault first",
-      text: "Choose a master password on the website, then return here.",
-      action: "Open website",
-      run: () => invoke("open_website"),
-    });
-  } else if (code === "locked") {
     showLocked();
   } else {
     setStatus(ERRORS[code] ?? "Something went wrong", true);
@@ -136,17 +208,146 @@ async function attempt(action: () => Promise<void>) {
   }
 }
 
-/** Checks the sign-in and the vault, and opens the screen with the master password. */
-async function checkVault() {
+/** Shows the state of the synchronization. */
+function showSyncState(code: string) {
+  syncCode = code;
+  const label = code
+    ? (SYNC_LABELS[code] ?? "Sync failed")
+    : isSyncing
+      ? "Syncing…"
+      : "Synced";
+  find("sync").textContent = label;
+}
+
+/**
+ * Synchronizes the vault in the background.
+ *
+ * - runs once more if it was requested during the previous run
+ * - shows the new entries and the state of the synchronization
+ */
+async function sync() {
+  if (isSyncing) {
+    isSyncNeeded = true;
+    return;
+  }
+  isSyncing = true;
+  let code: string;
+  do {
+    isSyncNeeded = false;
+    try {
+      code = "";
+      showEntries(await invoke<Summary>("sync_vault"));
+    } catch (error) {
+      code = String(error);
+    }
+  } while (isSyncNeeded && !code);
+  isSyncing = false;
+  if (!isOpen) {
+    return;
+  }
+  if (code === "vault_deleted") {
+    isLinked = false;
+    setStatus(ERRORS[code], true);
+  }
+  showSyncState(code);
+}
+
+/** Opens the form with the master password of the account. */
+function showJoin() {
+  setStatus("");
+  show("join", field("account-password"));
+}
+
+/** Signs in through the browser and synchronizes the vault. */
+async function signIn() {
+  setStatus("Finish signing in in the browser");
+  await invoke("sign_in");
+  setStatus("");
+  if (!isOpen) {
+    await start();
+    return;
+  }
+  showList();
+  await sync();
+  if (syncCode === "join_needed" && isOpen) {
+    showJoin();
+  } else if (syncCode === "other_account") {
+    await invoke("sign_out");
+    showError(syncCode);
+  }
+}
+
+/** Signs out. The vault stays open. */
+async function signOut() {
+  await invoke("sign_out");
+  setStatus("Signed out. The vault stays on this Mac.");
+}
+
+/** Signs in, or signs out if the user is signed in. */
+async function toggleAccount() {
+  if (await invoke<boolean>("is_signed_in")) {
+    await signOut();
+    showSyncState("signed_out");
+    showList();
+  } else {
+    await signIn();
+  }
+}
+
+/** Runs the action that the state of the synchronization needs. */
+async function resolveSync() {
+  if (syncCode === "signed_out" || syncCode === "vault_deleted") {
+    await signIn();
+  } else if (syncCode === "join_needed") {
+    showJoin();
+  } else {
+    showSyncState("");
+    await sync();
+    if (syncCode) {
+      showError(syncCode);
+    }
+  }
+}
+
+/**
+ * Opens the first screen.
+ *
+ * - asks for the master password if this computer has a vault
+ * - downloads the vault of a signed-in user
+ * - otherwise offers to create a vault
+ */
+async function start() {
+  const status = await invoke<string>("get_status");
+  if (status === "locked") {
+    showLocked();
+    return;
+  }
+  if (status === "new") {
+    showWelcome();
+    return;
+  }
+  show("loading");
   try {
-    await invoke("check");
-    setStatus("");
+    await invoke("download");
     showLocked();
   } catch (error) {
-    if (screen === "loading") {
-      showLocked();
+    if (error === "no_vault") {
+      showCreate();
+      return;
     }
-    throw error;
+    if (error === "signed_out") {
+      showWelcome();
+      return;
+    }
+    showMessage({
+      title: "The vault is in your account",
+      text: "Connect to the internet to copy it to this Mac. After that it opens without a connection.",
+      action: "Try again",
+      run: start,
+      other: "Create another vault on this Mac",
+      runOther: showCreate,
+    });
+    showError(error);
   }
 }
 
@@ -181,6 +382,90 @@ async function copyLogin(entry: Entry) {
   setStatus(`Login of ${entry.name} copied`);
 }
 
+/** Shows or hides the password in the form. */
+function setReveal(isVisible: boolean) {
+  entryPassword.type = isVisible ? "text" : "password";
+  find("reveal").innerHTML = `${isVisible ? "Hide" : "Show"} <kbd>⌥V</kbd>`;
+}
+
+/** Puts a new password into the form. */
+function generate() {
+  entryPassword.value = generatePassword();
+  setReveal(true);
+}
+
+/** Opens the form with a new entry. */
+function addEntry() {
+  setStatus("");
+  show("editor", ENTRY_FIELDS.name);
+  setReveal(false);
+  find("editor-title").textContent = "New entry";
+}
+
+/** Opens the form with an existing entry. */
+async function editEntry({ id }: Entry) {
+  const { entry, version } = await invoke<EntryDetails>("get_entry", { id });
+  addEntry();
+  find("editor-title").textContent = "Edit entry";
+  for (const [name, input] of Object.entries(ENTRY_FIELDS)) {
+    input.value = entry[name as keyof typeof entry];
+  }
+  edited = { id, version };
+}
+
+/** Saves the entry from the form. */
+async function saveEntry() {
+  const { name, url, login, password, notes } = ENTRY_FIELDS;
+  selectedId = await invoke<string>("save_entry", {
+    edited,
+    entry: {
+      name: name.value.trim(),
+      url: url.value.trim(),
+      login: login.value.trim(),
+      password: password.value,
+      notes: notes.value,
+    },
+  });
+  search.value = "";
+  showEntries(await invoke<Summary>("get_summary"));
+  showList();
+  setStatus("Saved");
+  void sync();
+}
+
+/** Asks whether to delete an entry and deletes it. */
+function deleteEntry({ id, name }: Entry) {
+  showMessage({
+    title: `Delete ${name}?`,
+    text: "You cannot undo this.",
+    action: "Delete",
+    run: async () => {
+      await invoke("delete_entry", { id });
+      showEntries(await invoke<Summary>("get_summary"));
+      showList();
+      setStatus("Deleted");
+      void sync();
+    },
+    other: "Cancel",
+    runOther: showList,
+  });
+}
+
+/** Creates a text button for a row of the list. */
+function createButton(text: string, title: string, run: () => Promise<void>) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "link";
+  button.textContent = text;
+  button.title = title;
+  button.tabIndex = -1;
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    void attempt(run);
+  });
+  return button;
+}
+
 /** Creates the row of an entry. */
 function createRow(entry: Entry): HTMLLIElement {
   const row = document.createElement("li");
@@ -195,17 +480,9 @@ function createRow(entry: Entry): HTMLLIElement {
   text.append(name, login);
   row.append(text);
   if (entry.login) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "link";
-    button.textContent = "Copy login";
-    button.title = "⇧↩";
-    button.addEventListener("click", (event) => {
-      event.stopPropagation();
-      void attempt(() => copyLogin(entry));
-    });
-    row.append(button);
+    row.append(createButton("Copy login", "⇧↩", () => copyLogin(entry)));
   }
+  row.append(createButton("Edit", "⌘↩", () => editEntry(entry)));
   row.addEventListener("click", () => {
     selectedId = entry.id;
     render();
@@ -228,16 +505,27 @@ function render() {
   empty.hidden = found.length > 0;
   empty.textContent = entries.length
     ? "Nothing found"
-    : "No entries yet. Add them on the website.";
+    : "No entries yet. Press ⌘N to add one.";
 }
 
-/** Shows loaded entries. */
+/** Shows the entries of the open vault. */
 function showEntries(summary: Summary) {
   entries = summary.entries;
+  isLinked = summary.is_linked;
   if (summary.damaged > 0) {
     setStatus(`Damaged entries: ${summary.damaged}`, true);
   }
   render();
+}
+
+/** Shows a vault that was just opened and synchronizes it. */
+function openVault(summary: Summary) {
+  isOpen = true;
+  setStatus("");
+  showSyncState("");
+  showEntries(summary);
+  showList();
+  void sync();
 }
 
 /** Selects the next or the previous entry. */
@@ -248,56 +536,46 @@ function moveSelection(step: number) {
   render();
 }
 
-find("unlock-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  unlockButton.disabled = true;
-  setStatus("Please wait…");
-  void attempt(async () => {
-    const summary = await invoke<Summary>("unlock", {
-      password: password.value,
-    });
-    password.value = "";
-    setStatus("");
-    show("open");
-    showEntries(summary);
-    search.focus();
-  }).finally(() => {
-    unlockButton.disabled = false;
-    if (screen === "locked") {
-      password.select();
-    }
-  });
-});
+/** Opens the screen with the account and the vault. */
+async function showSettings() {
+  const isSignedIn = await invoke<boolean>("is_signed_in");
+  setStatus("");
+  find("settings-text").textContent = isSignedIn
+    ? "The vault is on this Mac and syncs with your account."
+    : "The vault is on this Mac. Sign in to sync it with the website and other computers.";
+  find("account").innerHTML =
+    `${isSignedIn ? "Sign out" : "Sign in"} <kbd>⇧⌘L</kbd>`;
+  show("settings", find("account"));
+}
 
-search.addEventListener("input", render);
-search.addEventListener("keydown", (event) => {
-  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-    event.preventDefault();
-    moveSelection(event.key === "ArrowDown" ? 1 : -1);
-  } else if (event.key === "Enter" && !event.isComposing) {
-    const entry = entries.find(({ id }) => id === selectedId);
-    if (entry) {
-      void attempt(() =>
-        event.shiftKey ? copyLogin(entry) : copyPassword(entry),
-      );
-    }
+/** Opens the form with a new master password, or the website if the vault is in an account. */
+async function changePassword() {
+  if (isLinked) {
+    setStatus("Change it on the website, in the menu with your name");
+    await invoke("open_website");
+    return;
   }
-});
+  setStatus("");
+  show("change", field("current-password"));
+}
 
-find("message-action").addEventListener("click", () => {
-  void attempt(() => runMessageAction());
-});
-find("message-retry").addEventListener("click", () => {
-  void attempt(checkVault);
-});
-find("website").addEventListener("click", () => {
-  void attempt(() => invoke("open_website"));
-});
-
-/** Signs the user out and opens the screen with the sign-in. */
-async function signOut() {
-  await invoke("sign_out");
-  showError("signed_out");
+/** Asks whether to delete the vault from this computer and deletes it. */
+function forgetVault(cancel: () => void) {
+  showMessage({
+    title: "Delete the vault from this Mac?",
+    text: "Nobody can recover a master password. Entries that are not in your account will be lost forever. The account keeps its own copy.",
+    action: "Delete the vault",
+    run: async () => {
+      await invoke("forget");
+      isOpen = false;
+      entries = [];
+      list.replaceChildren();
+      await start();
+    },
+    other: "Cancel",
+    runOther: cancel,
+  });
+  find("message-other").focus();
 }
 
 /** Locks the vault. */
@@ -308,49 +586,221 @@ async function lock() {
 }
 
 /**
- * Handles the keys that work on every screen.
+ * Connects a form to an action.
  *
- * - Command and N opens the website, where entries are added
- * - Command and L locks the vault
- * - Shift, Command and L signs the user out
- * - Escape clears the search, or hides the window if there is nothing to clear
+ * - checks that the repeated password is the same
+ * - blocks the button during the action
+ * - selects the first field after an error
  */
-function handleKey(event: KeyboardEvent) {
-  const isCommand = event.metaKey && !event.ctrlKey && !event.altKey;
-  if (isCommand && !event.shiftKey && event.code === "KeyN") {
+function onSubmit(
+  id: string,
+  run: () => Promise<void>,
+  repeated?: [HTMLInputElement, HTMLInputElement],
+) {
+  const form = find<HTMLFormElement>(id);
+  const button = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
+  form.addEventListener("submit", (event) => {
     event.preventDefault();
-    void attempt(() => invoke("open_website"));
-  } else if (isCommand && event.code === "KeyL") {
-    event.preventDefault();
-    if (event.shiftKey && (screen === "open" || screen === "locked")) {
-      void attempt(signOut);
-    } else if (!event.shiftKey && screen === "open") {
-      void attempt(lock);
+    if (button.disabled) {
+      return;
     }
-  } else if (event.key === "Escape" && !event.isComposing) {
-    event.preventDefault();
-    if (screen === "open" && search.value) {
-      search.value = "";
-      render();
-    } else {
-      void invoke("hide");
+    if (repeated && repeated[0].value !== repeated[1].value) {
+      setStatus("The passwords do not match", true);
+      repeated[1].select();
+      return;
     }
+    button.disabled = true;
+    setStatus("Please wait…");
+    const previous = screen;
+    void attempt(run).finally(() => {
+      button.disabled = false;
+      if (screen === previous && previous !== "editor") {
+        form.querySelector("input")?.select();
+      }
+    });
+  });
+}
+
+onSubmit("unlock-form", async () => {
+  openVault(await invoke("unlock", { password: password.value }));
+});
+onSubmit(
+  "create-form",
+  async () => {
+    const input = field("new-password");
+    openVault(await invoke("create", { password: input.value }));
+  },
+  [field("new-password"), field("new-password-again")],
+);
+onSubmit("join-form", async () => {
+  const input = field("account-password");
+  openVault(await invoke("join", { password: input.value }));
+});
+onSubmit(
+  "change-form",
+  async () => {
+    await invoke("change_password", {
+      current: field("current-password").value,
+      next: field("next-password").value,
+    });
+    showList();
+    setStatus("The master password is changed");
+  },
+  [field("next-password"), field("next-password-again")],
+);
+onSubmit("editor-form", saveEntry);
+
+/** Runs an action with the selected entry. */
+function withSelected(run: (entry: Entry) => Promise<void> | void) {
+  const entry = entries.find(({ id }) => id === selectedId);
+  if (entry) {
+    void attempt(async () => run(entry));
   }
 }
 
-document.addEventListener("keydown", handleKey);
-find("lock").addEventListener("click", () => {
-  void attempt(lock);
-});
-for (const button of document.querySelectorAll(".sign-out")) {
-  button.addEventListener("click", () => {
-    void attempt(signOut);
+/**
+ * Handles the keys of the list.
+ *
+ * - arrows select an entry
+ * - Enter copies the password, with Shift the login
+ * - Command and Enter opens the form
+ * - Command and Backspace deletes the entry if the search is empty
+ */
+function handleListKey(event: KeyboardEvent) {
+  if (event.isComposing) {
+    return;
+  }
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    moveSelection(event.key === "ArrowDown" ? 1 : -1);
+  } else if (event.key === "Enter") {
+    event.preventDefault();
+    withSelected(
+      event.metaKey ? editEntry : event.shiftKey ? copyLogin : copyPassword,
+    );
+  } else if (event.key === "Backspace" && event.metaKey && !search.value) {
+    event.preventDefault();
+    withSelected(deleteEntry);
+  }
+}
+
+/** Returns to the previous screen, or hides the window if there is none. */
+function goBack() {
+  if (screen === "open" && search.value) {
+    search.value = "";
+    render();
+  } else if (screen === "message" || screen === "create") {
+    if (isOpen || screen === "create") {
+      leave();
+    } else {
+      void invoke("hide");
+    }
+  } else if (isOpen && screen !== "open") {
+    leave();
+  } else {
+    void invoke("hide");
+  }
+}
+
+/** Closes a form or a message. */
+function leave() {
+  setStatus("");
+  if (isOpen) {
+    showList();
+  } else {
+    void attempt(start);
+  }
+}
+
+/** Actions of the keys with Command. */
+const COMMANDS: Record<string, () => Promise<void> | void> = {
+  KeyN: addEntry,
+  KeyL: lock,
+  Comma: showSettings,
+};
+
+/** Actions of the keys with Option in the form of an entry. */
+const FORM_KEYS: Record<string, () => void> = {
+  KeyG: generate,
+  KeyV: () => setReveal(entryPassword.type === "password"),
+};
+
+/**
+ * Handles the keys that work on every screen.
+ *
+ * - skips keys that the list has handled
+ * - runs the action of a key with Command if the vault is open
+ * - signs in or out with Shift, Command and L
+ * - runs the action of a key with Option in the form
+ * - submits the form with Command and Enter
+ * - goes back with Escape
+ */
+function handleKey(event: KeyboardEvent) {
+  if (event.defaultPrevented) {
+    return;
+  }
+  const isCommand = event.metaKey && !event.ctrlKey && !event.altKey;
+  const isOption = event.altKey && !event.metaKey && !event.ctrlKey;
+  const command = COMMANDS[event.code];
+  const formKey = FORM_KEYS[event.code];
+  if (isCommand && event.shiftKey && event.code === "KeyL") {
+    event.preventDefault();
+    if (isOpen) {
+      void attempt(toggleAccount);
+    }
+  } else if (isCommand && !event.shiftKey && command) {
+    event.preventDefault();
+    if (isOpen && !(event.code === "KeyN" && screen === "editor")) {
+      void attempt(async () => command());
+    }
+  } else if (screen === "editor" && isOption && formKey) {
+    event.preventDefault();
+    formKey();
+  } else if (screen === "editor" && isCommand && event.key === "Enter") {
+    event.preventDefault();
+    find<HTMLFormElement>("editor-form").requestSubmit();
+  } else if (event.key === "Escape" && !event.isComposing) {
+    event.preventDefault();
+    goBack();
+  }
+}
+
+/** Connects a button to an action. */
+function onClick(id: string, run: () => Promise<void> | void) {
+  find(id).addEventListener("click", () => {
+    void attempt(async () => run());
   });
+}
+
+search.addEventListener("input", render);
+search.addEventListener("keydown", handleListKey);
+document.addEventListener("keydown", handleKey);
+onClick("message-action", () => runMessageAction());
+onClick("message-other", () => runMessageOther());
+onClick("forget", () => forgetVault(showLocked));
+onClick("delete-vault", () => forgetVault(showList));
+onClick("add", addEntry);
+onClick("sync", resolveSync);
+onClick("lock", lock);
+onClick("more", showSettings);
+onClick("account", toggleAccount);
+onClick("change-password", changePassword);
+onClick("website", () => invoke("open_website"));
+onClick("reveal", FORM_KEYS.KeyV);
+onClick("generate", generate);
+for (const id of [
+  "create-cancel",
+  "join-cancel",
+  "change-cancel",
+  "editor-cancel",
+  "settings-close",
+]) {
+  onClick(id, leave);
 }
 
 for (const type of ["keydown", "pointerdown"]) {
   document.addEventListener(type, () => {
-    if (screen === "open") {
+    if (isOpen) {
       void invoke("touch");
     }
   });
@@ -359,9 +809,11 @@ for (const type of ["keydown", "pointerdown"]) {
 window.addEventListener("focus", () => {
   if (screen === "open") {
     search.select();
-    void attempt(async () => showEntries(await invoke<Summary>("refresh")));
   } else if (screen === "locked") {
     password.focus();
+  }
+  if (isOpen) {
+    void sync();
   }
 });
 
@@ -369,4 +821,4 @@ void listen("locked", () => {
   setStatus("");
   showLocked();
 });
-void attempt(checkVault);
+void attempt(start);

@@ -1,5 +1,6 @@
 //! @see https://v2.tauri.app/plugin/global-shortcut/
 //! @see https://docs.rs/tauri/latest/tauri/enum.RunEvent.html
+//! @see https://docs.rs/tauri/latest/tauri/path/struct.PathResolver.html#method.app_data_dir
 //! @see https://ss64.com/mac/open.html
 
 mod account;
@@ -13,6 +14,8 @@ mod http;
 mod keychain;
 mod service;
 mod session;
+mod store;
+mod sync;
 mod window;
 
 use std::{process::Command, thread, time::Duration};
@@ -69,11 +72,21 @@ fn main() {
     tauri::Builder::default()
         .plugin(Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            commands::check,
+            commands::get_status,
+            commands::is_signed_in,
             commands::sign_in,
             commands::sign_out,
+            commands::create,
             commands::unlock,
-            commands::refresh,
+            commands::change_password,
+            commands::forget,
+            commands::download,
+            commands::sync_vault,
+            commands::join,
+            commands::get_summary,
+            commands::get_entry,
+            commands::save_entry,
+            commands::delete_entry,
             commands::lock,
             commands::touch,
             commands::copy_password,
@@ -82,6 +95,7 @@ fn main() {
             commands::open_website,
         ])
         .setup(|app| {
+            store::set_directory(tauri::Manager::path(app).app_data_dir()?);
             watch_activity(app.handle().clone());
             let shortcut = get_shortcut();
             let registration =

@@ -63,7 +63,8 @@ form {
   margin-top: 12px;
 }
 
-input {
+input,
+textarea {
   width: 100%;
   padding: 9px 12px;
   border: 1px solid var(--line);
@@ -74,7 +75,8 @@ input {
   font: inherit;
 }
 
-input:focus {
+input:focus,
+textarea:focus {
   border-color: var(--foreground);
 }
 
@@ -180,4 +182,61 @@ footer .link:first-child {
 
 #status.error {
   color: var(--danger);
+}
+
+textarea {
+  flex: 1;
+  min-height: 60px;
+  resize: none;
+}
+
+label {
+  text-align: left;
+}
+
+.screen > p {
+  max-width: 320px;
+}
+
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 13px;
+}
+
+.check input {
+  width: auto;
+  accent-color: var(--foreground);
+}
+
+#editor {
+  overflow-y: auto;
+}
+
+#editor form {
+  flex: 1;
+  gap: 6px;
+  max-width: none;
+  margin: 0;
+}
+
+#editor label {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.row label {
+  margin-right: auto;
+}
+
+.row .primary {
+  margin: 8px 0 0;
 }

@@ -1,38 +1,59 @@
 # Skarb for Mac
 
-An app that finds and copies passwords from the vault of [Skarb](https://github.com/rus-inozemtsev/skarb). It is built with [Tauri](https://v2.tauri.app). Entries are created and changed on the website: <https://skarb.plotno.by>.
+A password manager that keeps an encrypted vault on the computer. It works without a connection and without an account. With an account of [Skarb](https://github.com/rus-inozemtsev/skarb) the vault syncs with the website and other computers. The app is built with [Tauri](https://v2.tauri.app).
 
 ## Use
 
-1. Sign in through the browser and enter the master password.
-2. Type a part of the name, the address or the login.
-3. Press `Enter` to copy the password of the selected entry, or click any entry.
+1. Choose a master password. Nobody can recover it.
+2. Add entries with `⌘N`.
+3. Type a part of the name, the address or the login, and press `Enter` to copy the password.
 
 Everything works from the keyboard:
 
-| Keys          | Action                                   |
-| ------------- | ---------------------------------------- |
-| `⌃⌥⌘P`        | Shows and hides the window from any app  |
-| `↑` `↓`       | Selects an entry                         |
-| `Enter`       | Copies the password                      |
-| `Shift+Enter` | Copies the login                         |
-| `⌘N`          | Opens the website to add or edit entries |
-| `⌘L`          | Locks the vault                          |
-| `⇧⌘L`         | Signs out                                |
-| `Esc`         | Clears the search, then hides the window |
+| Keys          | Action                                                  |
+| ------------- | ------------------------------------------------------- |
+| `⌃⌥⌘P`        | Shows and hides the window from any app                 |
+| `↑` `↓`       | Selects an entry                                        |
+| `Enter`       | Copies the password                                     |
+| `Shift+Enter` | Copies the login                                        |
+| `⌘Enter`      | Edits the selected entry; in the form, saves it         |
+| `⌘N`          | Adds an entry                                           |
+| `⌘⌫`          | Deletes the selected entry after a question             |
+| `⌥G`          | Generates a password in the form                        |
+| `⌥V`          | Shows or hides the password in the form                 |
+| `⌘L`          | Locks the vault                                         |
+| `⇧⌘L`         | Signs in or out                                         |
+| `⌘,`          | Opens the account, the master password and the deletion |
+| `Esc`         | Goes back or clears the search, then hides the window   |
 
 - Closing the window hides it. The app stays in the Dock. `⌘Q` quits.
 - A copied password leaves the clipboard after a delay and when the app quits, unless the clipboard has changed.
 - The vault locks after a period without activity and when the app quits.
 
-The app needs a connection to the service: it does not store the vault on the computer.
+## Storage
+
+The vault is in `~/Library/Application Support/by.plotno.skarb/vault.json`. Names, addresses, logins, passwords and notes are encrypted. The file also has the identifier of the account, and the identifiers, sizes and revisions of the entries. Without an account it is the only copy, so include it in your backups.
+
+## Synchronization
+
+The app exchanges encrypted entries with the account after unlocking, after each change and when the window gets the focus. The rules are in `src-tauri/src/sync.rs`:
+
+- An account without a vault receives the vault of the computer.
+- If the account has another vault or master password, the app asks for the master password of the account. The entries of the computer are encrypted with the key of the account and added to it.
+- An entry that changed in both places becomes two entries. The version of the computer gets the mark "(from this Mac)".
+- An edit has priority over a deletion.
+- If the vault is deleted from the account, the computer keeps its copy and the app signs out.
+- Signing out leaves the vault on the computer.
+
+The master password of a vault in an account is changed on the website.
 
 ## Security
 
-- The [encryption](https://github.com/rus-inozemtsev/skarb#encryption) is the same as on the website. The app only decrypts, in `src-tauri/src/crypto.rs`, with the `argon2` and `aes-gcm` crates of [RustCrypto](https://github.com/RustCrypto).
-- The master password never leaves the app. The decrypted passwords stay in the Rust process, and the window receives only names, addresses and logins.
+- The [encryption](https://github.com/rus-inozemtsev/skarb#encryption) is the same as on the website. It is in `src-tauri/src/crypto.rs`, with the `argon2` and `aes-gcm` crates of [RustCrypto](https://github.com/RustCrypto).
+- The master password never leaves the app. The decrypted passwords stay in the Rust process. The window receives names, addresses and logins, and the password and the notes of one entry while its form is open.
 - The app signs in with OAuth and PKCE. The refresh token is in the keychain. It gives access only to encrypted data.
 - A copied password is marked as concealed, so clipboard managers that support [nspasteboard.org](https://nspasteboard.org) do not save it.
+- Without a sign-in the app sends no requests.
 
 ## Development
 
@@ -59,7 +80,7 @@ Run in `src-tauri` after `bun run build`:
 cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
-`src-tauri/tests/website.json` has a vault that the website encrypted. The tests open it.
+`src-tauri/tests/website.json` has a vault that the website encrypted. The tests open it. The tests of the synchronization are ignored by default because they need a running service.
 
 ## Release
 
@@ -68,3 +89,7 @@ The release uses the Developer ID certificate in the login keychain and the vari
 1. Change `version` in `package.json` and commit it.
 2. Run `bun release:build`. It builds, signs and notarizes the app.
 3. Run `bun release:publish`. It creates the release on GitHub.
+
+## License
+
+The code is available under the [Apache License 2.0](LICENSE). You may read, change and distribute it if you keep the license and the [NOTICE](NOTICE) file with the link to the original source.
