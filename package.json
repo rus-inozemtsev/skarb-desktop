@@ -1,17 +1,16 @@
 {
   "name": "skarb-desktop",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "build": "rm -rf dist && bun build ui/index.html --outdir dist --minify",
     "icons": "bun scripts/icons.ts",
     "tauri": "tauri",
-    "release:build": "bun --env-file=$HOME/.tauri/skarb-desktop.env tauri build && bun --env-file=$HOME/.tauri/skarb-desktop.env scripts/release-files.ts",
-    "release:publish": "git push origin main && gh release create v$npm_package_version src-tauri/target/release/upload/* --repo rus-inozemtsev/skarb-desktop --target main --generate-notes",
+    "release:build": "bun --env-file=$HOME/.tauri/sontsa-desktop.env tauri build && bun --env-file=$HOME/.tauri/sontsa-desktop.env scripts/release-files.ts",
+    "release:publish": "git push origin main && gh release create v$npm_package_version src-tauri/target/release/upload/skarb_aarch64.dmg --repo rus-inozemtsev/skarb-desktop --target main --generate-notes",
     "check": "bun lint && bun fmt --check && bun check && cargo fmt --check --manifest-path src-tauri/Cargo.toml",
-    "prepare": "husky",
-    "build:ui": "rm -rf dist && bun build ui/index.html --outdir dist --minify"
+    "prepare": "husky"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
