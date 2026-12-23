@@ -1,7 +1,11 @@
 //! @see https://v2.tauri.app/develop/calling-rust/#async-commands
+//! @see https://docs.rs/tauri-plugin-dialog/latest/tauri_plugin_dialog/struct.FileDialogBuilder.html
+
+use std::{fs, path::PathBuf};
 
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, WebviewWindow};
+use tauri_plugin_dialog::{DialogExt, FilePath};
 use zeroize::Zeroizing;
 
 use crate::{
@@ -10,7 +14,7 @@ use crate::{
     crypto::Entry,
     error::AppError,
     open_url,
-    session::{self, EntryDetails, EntryVersion, Summary},
+    session::{self, EntryDetails, EntryVersion, FileSummary, MAX_FILE_SIZE, Summary},
     store, sync, updates, window,
 };
 
@@ -126,6 +130,73 @@ pub fn save_entry(edited: Option<EntryVersion>, entry: Entry) -> Result<String> 
 #[tauri::command(async)]
 pub fn delete_entry(id: &str) -> Result<()> {
     session::delete_entry(id)
+}
+
+/// Returns the files of an entry.
+#[tauri::command]
+pub fn get_files(entry_id: &str) -> Result<Vec<FileSummary>> {
+    session::list_files(entry_id)
+}
+
+/// Adds files from the disk to an entry and returns their number.
+///
+/// - rejects folders and files that are too large before reading anything
+/// - encrypts each file and adds it to the entry
+fn attach_paths(entry_id: &str, paths: &[PathBuf]) -> Result<usize> {
+    for path in paths {
+        let metadata = fs::metadata(path).map_err(AppError::other)?;
+        if !metadata.is_file() {
+            return Err(AppError::NotAFile);
+        }
+        if metadata.len() > MAX_FILE_SIZE {
+            return Err(AppError::FileTooLarge);
+        }
+    }
+    for path in paths {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let bytes = Zeroizing::new(fs::read(path).map_err(AppError::other)?);
+        session::add_file(entry_id, name.into_owned(), &bytes)?;
+    }
+    Ok(paths.len())
+}
+
+/// Adds files that the user chooses in the system window to an entry, and returns their number.
+#[tauri::command(async)]
+pub fn attach_files(window: WebviewWindow, entry_id: &str) -> Result<usize> {
+    let dialog = window.dialog().file().set_parent(&window);
+    let paths = dialog
+        .blocking_pick_files()
+        .unwrap_or_default()
+        .into_iter()
+        .map(FilePath::into_path)
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(AppError::other)?;
+    attach_paths(entry_id, &paths)
+}
+
+/// Adds the files that the user has just dropped on the window to an entry, and returns their number.
+#[tauri::command(async)]
+pub fn attach_dropped(entry_id: &str) -> Result<usize> {
+    attach_paths(entry_id, &window::take_dropped())
+}
+
+/// Saves a decrypted file where the user chooses, and returns false if the user cancels.
+#[tauri::command(async)]
+pub fn save_file(window: WebviewWindow, id: &str) -> Result<bool> {
+    let name = session::get_file_name(id)?;
+    let dialog = window.dialog().file().set_parent(&window);
+    let chosen = dialog.set_file_name(name).blocking_save_file();
+    let Some(path) = chosen.map(FilePath::into_path) else {
+        return Ok(false);
+    };
+    store::export(&path.map_err(AppError::other)?, &session::read_file(id)?)?;
+    Ok(true)
+}
+
+/// Deletes a file from this computer.
+#[tauri::command(async)]
+pub fn delete_file(id: &str) -> Result<()> {
+    session::delete_file(id)
 }
 
 /// Locks the vault.

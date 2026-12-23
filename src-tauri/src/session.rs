@@ -8,12 +8,13 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 use crate::{
     clipboard,
-    crypto::{self, Entry, Key, Vault},
+    crypto::{self, Entry, FileInfo, Key, Vault},
     error::AppError,
-    store::{self, DeletedItem, LocalItem, Store},
+    store::{self, DeletedItem, LocalFile, LocalItem, Store},
 };
 
 /// Time without activity after which the vault is locked.
@@ -24,6 +25,9 @@ const CONFLICT_MARK: &str = "(from this Mac)";
 
 /// Smallest number of characters in a new master password.
 const MIN_PASSWORD_LENGTH: usize = 12;
+
+/// Largest size of a file, in bytes.
+pub const MAX_FILE_SIZE: u64 = 10_000_000;
 
 /// Open vault. Its secrets are erased from memory when it is dropped.
 pub struct OpenVault {
@@ -41,6 +45,16 @@ pub struct EntrySummary {
     pub url: String,
     pub login: String,
     pub has_password: bool,
+    /// Number of the files of the entry.
+    pub file_count: usize,
+}
+
+/// File of an entry for the window.
+#[derive(Serialize)]
+pub struct FileSummary {
+    pub id: String,
+    pub name: String,
+    pub size: u64,
 }
 
 /// Open vault for the window.
@@ -126,6 +140,12 @@ impl OpenVault {
                     url: entry.url.clone(),
                     login: entry.login.clone(),
                     has_password: !entry.password.is_empty(),
+                    file_count: self
+                        .store
+                        .files
+                        .iter()
+                        .filter(|file| file.item_id == *id)
+                        .count(),
                 })
                 .collect(),
             damaged: self.store.items.len() - self.entries.len(),
@@ -141,8 +161,11 @@ pub fn with_vault<T>(
     action(lock_state().as_mut().ok_or(AppError::Locked)?)
 }
 
-/// Replaces the open vault and returns its description.
+/// Replaces the open vault, deletes unused files and returns its description.
 fn open(key: Key, store: Store) -> Summary {
+    if let Err(error) = store::clean_contents(&store) {
+        eprintln!("Failed to delete unused files: {error:?}");
+    }
     let vault = OpenVault::new(key, store);
     let summary = vault.summarize();
     *lock_state() = Some(vault);
@@ -332,7 +355,7 @@ pub fn save_entry(edited: Option<EntryVersion>, entry: &Entry) -> Result<String,
     })
 }
 
-/// Deletes an entry from this computer and remembers it if the vault is in an account.
+/// Deletes an entry with its files from this computer and remembers it if the vault is in an account.
 pub fn delete_entry(id: &str) -> Result<(), AppError> {
     with_vault(|vault| {
         let mut store = vault.store.clone();
@@ -342,13 +365,117 @@ pub fn delete_entry(id: &str) -> Result<(), AppError> {
             .position(|item| item.id == id)
             .ok_or_else(|| AppError::other("the entry does not exist"))?;
         let item = store.items.remove(index);
+        store.files.retain(|file| file.item_id != item.id);
         if store.owner.is_some() {
             store.deleted.push(DeletedItem {
                 id: item.id,
                 revision: item.revision,
             });
         }
+        vault.commit(store)?;
+        store::clean_contents(&vault.store)
+    })
+}
+
+/// Returns the files of an entry in the order of their names.
+pub fn list_files(item_id: &str) -> Result<Vec<FileSummary>, AppError> {
+    with_vault(|vault| {
+        let mut files: Vec<_> = vault
+            .store
+            .files
+            .iter()
+            .filter(|file| file.item_id == item_id)
+            .filter_map(|file| {
+                let info = crypto::decrypt_file_info(&vault.key, item_id, &file.id, &file.info)?;
+                Some(FileSummary {
+                    id: file.id.clone(),
+                    name: info.name,
+                    size: info.size,
+                })
+            })
+            .collect();
+        files.sort_by_cached_key(|file| file.name.to_lowercase());
+        Ok(files)
+    })
+}
+
+/// Encrypts a file under a new identifier and writes its contents to the disk.
+pub fn encrypt_new_file(
+    key: &Key,
+    item_id: &str,
+    name: String,
+    bytes: &[u8],
+) -> Result<LocalFile, AppError> {
+    let id = Uuid::new_v4().to_string();
+    let info = FileInfo {
+        name,
+        size: bytes.len() as u64,
+    };
+    store::write_contents(&id, &crypto::encrypt_file(key, item_id, &id, bytes)?)?;
+    Ok(LocalFile {
+        info: crypto::encrypt_file_info(key, item_id, &id, &info)?,
+        id,
+        item_id: item_id.into(),
+        is_new: true,
+    })
+}
+
+/// Adds a file to an entry.
+pub fn add_file(item_id: &str, name: String, bytes: &[u8]) -> Result<(), AppError> {
+    if bytes.len() as u64 > MAX_FILE_SIZE {
+        return Err(AppError::FileTooLarge);
+    }
+    with_vault(|vault| {
+        let mut store = vault.store.clone();
+        if !store.items.iter().any(|item| item.id == item_id) {
+            return Err(AppError::other("the entry does not exist"));
+        }
+        store
+            .files
+            .push(encrypt_new_file(&vault.key, item_id, name, bytes)?);
         vault.commit(store)
+    })
+}
+
+/// Finds a file of the open vault.
+fn find_file(vault: &OpenVault, id: &str) -> Result<LocalFile, AppError> {
+    let file = vault.store.files.iter().find(|file| file.id == id);
+    file.cloned()
+        .ok_or_else(|| AppError::other("the file does not exist"))
+}
+
+/// Returns the name of a file whose contents are on this computer.
+pub fn get_file_name(id: &str) -> Result<String, AppError> {
+    with_vault(|vault| {
+        let file = find_file(vault, id)?;
+        if !store::has_contents(id) {
+            return Err(AppError::FileMissing);
+        }
+        crypto::decrypt_file_info(&vault.key, &file.item_id, id, &file.info)
+            .map(|info| info.name)
+            .ok_or_else(|| AppError::other("the file is damaged"))
+    })
+}
+
+/// Decrypts the contents of a file.
+pub fn read_file(id: &str) -> Result<Zeroizing<Vec<u8>>, AppError> {
+    with_vault(|vault| {
+        let file = find_file(vault, id)?;
+        crypto::decrypt_file(&vault.key, &file.item_id, id, &store::read_contents(id)?)
+            .ok_or_else(|| AppError::other("the file is damaged"))
+    })
+}
+
+/// Deletes a file from this computer and remembers it if the vault is in an account.
+pub fn delete_file(id: &str) -> Result<(), AppError> {
+    with_vault(|vault| {
+        let mut store = vault.store.clone();
+        store.files.retain(|file| file.id != id);
+        if store.owner.is_some() {
+            store.deleted_files.push(id.into());
+        }
+        vault.commit(store)?;
+        store::clean_contents(&vault.store)
     })
 }
 

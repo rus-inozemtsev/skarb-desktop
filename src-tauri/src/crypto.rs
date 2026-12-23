@@ -64,9 +64,27 @@ pub struct Entry {
     pub notes: String,
 }
 
+/// Decrypted name and size of a file.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FileInfo {
+    pub name: String,
+    /// Size of the contents in bytes.
+    pub size: u64,
+}
+
 /// Returns the context that binds an encrypted entry to its identifier.
 fn item_context(id: &str) -> String {
     format!("skarb/v1/item/{id}")
+}
+
+/// Returns the context that binds the encrypted name and size of a file to the file and its entry.
+fn file_info_context(item_id: &str, id: &str) -> String {
+    format!("skarb/v1/file-info/{item_id}/{id}")
+}
+
+/// Returns the context that binds the encrypted contents of a file to the file and its entry.
+fn file_context(item_id: &str, id: &str) -> String {
+    format!("skarb/v1/file/{item_id}/{id}")
 }
 
 /// Fills an array with random bytes.
@@ -76,13 +94,12 @@ fn random_bytes<const N: usize>() -> Result<[u8; N], AppError> {
     Ok(bytes)
 }
 
-/// Decrypts a stored value.
+/// Decrypts the result of the encryption.
 ///
 /// - separates the nonce from the ciphertext
 /// - checks the authenticity of the ciphertext and the context
 /// - returns the plaintext, or nothing if the check fails
-fn decrypt(key: &Key, context: &str, data: &str) -> Option<Zeroizing<Vec<u8>>> {
-    let bytes = BASE64_STANDARD.decode(data).ok()?;
+fn decrypt_bytes(key: &Key, context: &str, bytes: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
     let (nonce, ciphertext) = bytes.split_at_checked(NONCE_SIZE)?;
     let payload = Payload {
         msg: ciphertext,
@@ -95,12 +112,17 @@ fn decrypt(key: &Key, context: &str, data: &str) -> Option<Zeroizing<Vec<u8>>> {
         .map(Zeroizing::new)
 }
 
+/// Decrypts a result of the encryption in Base64.
+fn decrypt(key: &Key, context: &str, data: &str) -> Option<Zeroizing<Vec<u8>>> {
+    decrypt_bytes(key, context, &BASE64_STANDARD.decode(data).ok()?)
+}
+
 /// Encrypts bytes.
 ///
 /// - generates a nonce
 /// - authenticates the context together with the ciphertext
-/// - returns the nonce and the ciphertext in Base64
-fn encrypt(key: &Key, context: &str, bytes: &[u8]) -> Result<String, AppError> {
+/// - returns the nonce and the ciphertext
+fn encrypt_bytes(key: &Key, context: &str, bytes: &[u8]) -> Result<Vec<u8>, AppError> {
     let nonce = random_bytes::<NONCE_SIZE>()?;
     let payload = Payload {
         msg: bytes,
@@ -110,7 +132,20 @@ fn encrypt(key: &Key, context: &str, bytes: &[u8]) -> Result<String, AppError> {
         .map_err(AppError::other)?
         .encrypt((&nonce).into(), payload)
         .map_err(AppError::other)?;
-    Ok(BASE64_STANDARD.encode([nonce.as_slice(), &ciphertext].concat()))
+    Ok([nonce.as_slice(), &ciphertext].concat())
+}
+
+/// Encrypts bytes and encodes the result in Base64.
+fn encrypt(key: &Key, context: &str, bytes: &[u8]) -> Result<String, AppError> {
+    encrypt_bytes(key, context, bytes).map(|bytes| BASE64_STANDARD.encode(bytes))
+}
+
+/// Encodes a value as JSON and pads it with spaces to hide its exact length.
+fn to_padded_json(value: &impl Serialize) -> Result<Zeroizing<Vec<u8>>, AppError> {
+    let mut text = Zeroizing::new(serde_json::to_vec(value).map_err(AppError::other)?);
+    let size = text.len().next_multiple_of(PADDING_BLOCK);
+    text.resize(size, b' ');
+    Ok(text)
 }
 
 /// Derives the wrapping key from the master password.
@@ -173,14 +208,41 @@ pub fn decrypt_entry(key: &Key, id: &str, data: &str) -> Option<Entry> {
 
 /// Encrypts an entry.
 ///
-/// - encodes the fields as JSON
-/// - pads the text with spaces to hide its exact length
+/// - encodes the fields as padded JSON
 /// - binds the result to the identifier of the entry
 pub fn encrypt_entry(key: &Key, id: &str, entry: &Entry) -> Result<String, AppError> {
-    let mut text = Zeroizing::new(serde_json::to_vec(entry).map_err(AppError::other)?);
-    let size = text.len().next_multiple_of(PADDING_BLOCK);
-    text.resize(size, b' ');
-    encrypt(key, &item_context(id), &text)
+    encrypt(key, &item_context(id), &to_padded_json(entry)?)
+}
+
+/// Decrypts the name and the size of a file, or returns nothing if they are damaged.
+pub fn decrypt_file_info(key: &Key, item_id: &str, id: &str, info: &str) -> Option<FileInfo> {
+    let bytes = decrypt(key, &file_info_context(item_id, id), info)?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+/// Encrypts the name and the size of a file.
+pub fn encrypt_file_info(
+    key: &Key,
+    item_id: &str,
+    id: &str,
+    info: &FileInfo,
+) -> Result<String, AppError> {
+    encrypt(key, &file_info_context(item_id, id), &to_padded_json(info)?)
+}
+
+/// Decrypts the contents of a file, or returns nothing if they are damaged.
+pub fn decrypt_file(
+    key: &Key,
+    item_id: &str,
+    id: &str,
+    bytes: &[u8],
+) -> Option<Zeroizing<Vec<u8>>> {
+    decrypt_bytes(key, &file_context(item_id, id), bytes)
+}
+
+/// Encrypts the contents of a file.
+pub fn encrypt_file(key: &Key, item_id: &str, id: &str, bytes: &[u8]) -> Result<Vec<u8>, AppError> {
+    encrypt_bytes(key, &file_context(item_id, id), bytes)
 }
 
 #[cfg(test)]
@@ -243,5 +305,20 @@ mod tests {
         assert!(decrypt_entry(&key, "other", &data).is_none());
         let size = BASE64_STANDARD.decode(&data).unwrap().len();
         assert_eq!((size - NONCE_SIZE - 16) % PADDING_BLOCK, 0);
+    }
+
+    #[test]
+    fn binds_a_file_to_its_entry() {
+        let key = generate_key().unwrap();
+        let info = FileInfo {
+            name: "id_ed25519".into(),
+            size: 3,
+        };
+        let text = encrypt_file_info(&key, "item", "file", &info).unwrap();
+        assert_eq!(decrypt_file_info(&key, "item", "file", &text), Some(info));
+        assert!(decrypt_file_info(&key, "other", "file", &text).is_none());
+        let bytes = encrypt_file(&key, "item", "file", b"key").unwrap();
+        assert_eq!(*decrypt_file(&key, "item", "file", &bytes).unwrap(), b"key");
+        assert!(decrypt_file(&key, "file", "item", &bytes).is_none());
     }
 }

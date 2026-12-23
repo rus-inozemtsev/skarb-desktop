@@ -1,6 +1,8 @@
 //! @see https://github.com/rus-inozemtsev/skarb#api
 //! @see https://docs.rs/ureq/latest/ureq/struct.Agent.html#method.run
 
+use std::time::Duration;
+
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use ureq::{
@@ -13,11 +15,14 @@ use crate::{
     config::SKARB_URL,
     crypto::Vault,
     error::AppError,
-    http::{CLIENT, convert_error},
+    http::{CLIENT, FILE_TIMEOUT, convert_error},
 };
 
 /// Largest accepted size of an answer, in bytes.
 const MAX_ANSWER: u64 = 512 * 1024 * 1024;
+
+/// Longest time until the start of an answer to a request without a body.
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Entry as the service stores it.
 #[derive(Clone, Deserialize)]
@@ -25,6 +30,28 @@ pub struct EncryptedItem {
     pub id: String,
     pub data: String,
     pub revision: u32,
+}
+
+/// File as the service describes it.
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EncryptedFile {
+    pub id: String,
+    pub item_id: String,
+    pub info: String,
+}
+
+/// Answer with the files.
+#[derive(Deserialize)]
+struct FilesAnswer {
+    files: Vec<EncryptedFile>,
+}
+
+/// Body of a request.
+enum Content<'a> {
+    Empty,
+    Json(&'a Value),
+    File { info: &'a str, bytes: &'a [u8] },
 }
 
 /// Answer with the vault.
@@ -46,21 +73,41 @@ struct ErrorAnswer {
 }
 
 /// Sends a request with the access token.
-fn send(method: &Method, path: &str, body: Option<&Value>) -> Result<Response<Body>, AppError> {
+fn send(method: &Method, path: &str, content: &Content) -> Result<Response<Body>, AppError> {
     let token = account::access_token()?;
     let request = Request::builder()
         .method(method)
         .uri(format!("{SKARB_URL}{path}"))
         .header("authorization", format!("Bearer {token}"));
-    match body {
-        Some(body) => {
+    match content {
+        Content::Json(body) => {
             let request = request
                 .header("content-type", "application/json")
                 .body(body.to_string())
                 .map_err(AppError::other)?;
             CLIENT.run(request)
         }
-        None => CLIENT.run(request.body(()).map_err(AppError::other)?),
+        Content::File { info, bytes } => {
+            let request = request
+                .header("content-type", "application/octet-stream")
+                .header("x-file-info", *info)
+                .body(*bytes)
+                .map_err(AppError::other)?;
+            let request = CLIENT
+                .configure_request(request)
+                .timeout_global(Some(FILE_TIMEOUT))
+                .build();
+            CLIENT.run(request)
+        }
+        Content::Empty => {
+            let request = request.body(()).map_err(AppError::other)?;
+            let request = CLIENT
+                .configure_request(request)
+                .timeout_global(Some(FILE_TIMEOUT))
+                .timeout_recv_response(Some(ANSWER_TIMEOUT))
+                .build();
+            CLIENT.run(request)
+        }
     }
     .map_err(convert_error)
 }
@@ -69,15 +116,11 @@ fn send(method: &Method, path: &str, body: Option<&Value>) -> Result<Response<Bo
 ///
 /// - repeats it with a new access token if the service rejects the current one
 /// - returns the answer with its status
-fn call(
-    method: Method,
-    path: &str,
-    body: Option<&Value>,
-) -> Result<(u16, Response<Body>), AppError> {
-    let mut answer = send(&method, path, body)?;
+fn call(method: Method, path: &str, content: &Content) -> Result<(u16, Response<Body>), AppError> {
+    let mut answer = send(&method, path, content)?;
     if answer.status().as_u16() == 401 {
         account::expire_access_token();
-        answer = send(&method, path, body)?;
+        answer = send(&method, path, content)?;
     }
     match answer.status().as_u16() {
         401 => Err(AppError::SignedOut),
@@ -102,7 +145,7 @@ fn unexpected(path: &str, status: u16) -> AppError {
 
 /// Loads data from the service.
 fn load<T: DeserializeOwned>(path: &str) -> Result<T, AppError> {
-    match call(Method::GET, path, None)? {
+    match call(Method::GET, path, &Content::Empty)? {
         (200, mut answer) => read(&mut answer),
         (status, _) => Err(unexpected(path, status)),
     }
@@ -121,7 +164,7 @@ pub fn load_items() -> Result<Vec<EncryptedItem>, AppError> {
 /// Saves a vault in an account that has none.
 pub fn create_vault(vault: &Vault) -> Result<(), AppError> {
     let path = "/api/vault";
-    match call(Method::POST, path, Some(&json!(vault)))? {
+    match call(Method::POST, path, &Content::Json(&json!(vault)))? {
         (201, _) => Ok(()),
         (status, _) => Err(unexpected(path, status)),
     }
@@ -134,7 +177,7 @@ pub fn create_vault(vault: &Vault) -> Result<(), AppError> {
 pub fn save_item(id: &str, data: &str, revision: u32) -> Result<Option<u32>, AppError> {
     let path = format!("/api/items/{id}");
     let body = json!({ "data": data, "revision": revision });
-    match call(Method::PUT, &path, Some(&body))? {
+    match call(Method::PUT, &path, &Content::Json(&body))? {
         (200 | 201, mut answer) => {
             read::<EncryptedItem>(&mut answer).map(|item| Some(item.revision))
         }
@@ -149,9 +192,57 @@ pub fn save_item(id: &str, data: &str, revision: u32) -> Result<Option<u32>, App
 /// Deletes the given revision of an entry, and returns false if the account has another revision.
 pub fn delete_item(id: &str, revision: u32) -> Result<bool, AppError> {
     let path = format!("/api/items/{id}?revision={revision}");
-    match call(Method::DELETE, &path, None)? {
+    match call(Method::DELETE, &path, &Content::Empty)? {
         (204 | 404, _) => Ok(true),
         (409, _) => Ok(false),
+        (status, _) => Err(unexpected(&path, status)),
+    }
+}
+
+/// Loads the encrypted names of all files.
+pub fn load_files() -> Result<Vec<EncryptedFile>, AppError> {
+    load::<FilesAnswer>("/api/files").map(|answer| answer.files)
+}
+
+/// Uploads a file, and returns false if the account does not have its entry.
+pub fn save_file(file: &EncryptedFile, bytes: &[u8]) -> Result<bool, AppError> {
+    let path = format!("/api/files/{}?item={}", file.id, file.item_id);
+    let content = Content::File {
+        info: &file.info,
+        bytes,
+    };
+    match call(Method::PUT, &path, &content)? {
+        (200 | 201, _) => Ok(true),
+        (404, _) => Ok(false),
+        (409, mut answer) => match read::<ErrorAnswer>(&mut answer)?.error.as_str() {
+            "storage_full" => Err(AppError::StorageFull),
+            error => Err(AppError::other(error)),
+        },
+        (status, _) => Err(unexpected(&path, status)),
+    }
+}
+
+/// Downloads the encrypted contents of a file, or returns nothing if the account does not have it.
+pub fn load_file(id: &str) -> Result<Option<Vec<u8>>, AppError> {
+    let path = format!("/api/files/{id}");
+    match call(Method::GET, &path, &Content::Empty)? {
+        (200, mut answer) => answer
+            .body_mut()
+            .with_config()
+            .limit(MAX_ANSWER)
+            .read_to_vec()
+            .map(Some)
+            .map_err(convert_error),
+        (404, _) => Ok(None),
+        (status, _) => Err(unexpected(&path, status)),
+    }
+}
+
+/// Deletes a file.
+pub fn delete_file(id: &str) -> Result<(), AppError> {
+    let path = format!("/api/files/{id}");
+    match call(Method::DELETE, &path, &Content::Empty)? {
+        (204 | 404, _) => Ok(()),
         (status, _) => Err(unexpected(&path, status)),
     }
 }
@@ -162,7 +253,7 @@ pub fn replace_vault(vault: &Vault, previous: &Vault) -> Result<(), AppError> {
     let path = "/api/vault";
     let mut body = json!(vault);
     body["previousKey"] = json!(previous.wrapped_key);
-    match call(Method::PUT, path, Some(&body))? {
+    match call(Method::PUT, path, &Content::Json(&body))? {
         (200, _) => Ok(()),
         (status, _) => Err(unexpected(path, status)),
     }
@@ -172,7 +263,7 @@ pub fn replace_vault(vault: &Vault, previous: &Vault) -> Result<(), AppError> {
 #[cfg(test)]
 pub fn delete_vault() -> Result<(), AppError> {
     let path = "/api/vault";
-    match call(Method::DELETE, path, None)? {
+    match call(Method::DELETE, path, &Content::Empty)? {
         (204, _) => Ok(()),
         (status, _) => Err(unexpected(path, status)),
     }

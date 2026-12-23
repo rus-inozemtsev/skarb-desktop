@@ -1,9 +1,46 @@
 //! @see https://docs.rs/tauri/latest/tauri/webview/struct.WebviewWindow.html
+//! @see https://docs.rs/tauri/latest/tauri/enum.DragDropEvent.html
 
-use tauri::{AppHandle, Manager};
+use std::{
+    mem,
+    path::PathBuf,
+    sync::{Mutex, PoisonError},
+};
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Window};
 
 /// Label of the only window.
 const LABEL: &str = "main";
+
+/// Event that tells the window that files were dropped on it.
+const DROP_EVENT: &str = "files-dropped";
+
+/// Paths of the files that were dropped last. The window never receives or sends paths.
+static DROPPED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// Position of the pointer on the page, in logical pixels.
+#[derive(Clone, Serialize)]
+struct Position {
+    x: f64,
+    y: f64,
+}
+
+/// Remembers the dropped files and tells the window where they were dropped.
+///
+/// - takes the position as it is, because macOS reports it in logical pixels
+pub fn drop_files(window: &Window, paths: &[PathBuf], position: PhysicalPosition<f64>) {
+    *DROPPED.lock().unwrap_or_else(PoisonError::into_inner) = paths.to_vec();
+    let PhysicalPosition { x, y } = position;
+    if let Err(error) = window.emit(DROP_EVENT, Position { x, y }) {
+        eprintln!("Failed to notify the window: {error}");
+    }
+}
+
+/// Returns the paths of the dropped files and forgets them.
+pub fn take_dropped() -> Vec<PathBuf> {
+    mem::take(&mut *DROPPED.lock().unwrap_or_else(PoisonError::into_inner))
+}
 
 /// Shows the window and moves the focus to it.
 pub fn show(app: &AppHandle) {

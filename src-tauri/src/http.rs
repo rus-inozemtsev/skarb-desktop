@@ -9,6 +9,9 @@ use crate::error::AppError;
 /// Longest duration of a request.
 const TIMEOUT: Duration = Duration::from_secs(20);
 
+/// Longest duration of a request that transfers a file.
+pub const FILE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+
 /// HTTP client. Answers with an error status are returned as usual answers.
 pub static CLIENT: LazyLock<Agent> = LazyLock::new(|| {
     Agent::config_builder()

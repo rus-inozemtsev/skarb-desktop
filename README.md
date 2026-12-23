@@ -1,6 +1,6 @@
 # Skarb for Mac
 
-A password manager that keeps an encrypted vault on the computer. It works without a connection and without an account. With an account of [Skarb](https://github.com/rus-inozemtsev/skarb) the vault syncs with the website and other computers. The app is built with [Tauri](https://v2.tauri.app).
+A password manager that keeps an encrypted vault with passwords and files on the computer. It works without a connection and without an account. With an account of [Skarb](https://github.com/rus-inozemtsev/skarb) the vault syncs with the website and other computers. The app is built with [Tauri](https://v2.tauri.app).
 
 ## Use
 
@@ -10,30 +10,33 @@ A password manager that keeps an encrypted vault on the computer. It works witho
 
 Everything works from the keyboard:
 
-| Keys          | Action                                                  |
-| ------------- | ------------------------------------------------------- |
-| `⌃⌥⌘P`        | Shows and hides the window from any app                 |
-| `↑` `↓`       | Selects an entry                                        |
-| `Enter`       | Copies the password                                     |
-| `Shift+Enter` | Copies the login                                        |
-| `⌘Enter`      | Edits the selected entry; in the form, saves it         |
-| `⌘N`          | Adds an entry                                           |
-| `⌘⌫`          | Deletes the selected entry after a question             |
-| `⌥G`          | Generates a password in the form                        |
-| `⌥V`          | Shows or hides the password in the form                 |
-| `⌘L`          | Locks the vault                                         |
-| `⇧⌘L`         | Signs in or out                                         |
-| `⇧⌘U`         | Installs a new version when there is one                |
-| `⌘,`          | Opens the account, the master password and the deletion |
-| `Esc`         | Goes back or clears the search, then hides the window   |
+| Keys          | Action                                                   |
+| ------------- | -------------------------------------------------------- |
+| `⌃⌥⌘P`        | Shows and hides the window from any app                  |
+| `↑` `↓`       | Selects an entry                                         |
+| `Enter`       | Copies the password; on the screen with files, saves one |
+| `Shift+Enter` | Copies the login                                         |
+| `⌘Enter`      | Edits the selected entry; in the form, saves it          |
+| `⌘N`          | Adds an entry; on the screen with files, attaches files  |
+| `⌘O`          | Opens the files of the selected entry                    |
+| `⌘⌫`          | Deletes the selected entry or file after a question      |
+| `⌥G`          | Generates a password in the form                         |
+| `⌥V`          | Shows or hides the password in the form                  |
+| `⌘L`          | Locks the vault                                          |
+| `⇧⌘L`         | Signs in or out                                          |
+| `⇧⌘U`         | Installs a new version when there is one                 |
+| `⌘,`          | Opens the account, the master password and the deletion  |
+| `Esc`         | Goes back or clears the search, then hides the window    |
 
+- An entry can have several files of up to 10 MB, such as SSH keys and certificates. Files can also be dropped on an entry or on the screen with its files.
+- A saved file can be read only by the current user of the computer.
 - Closing the window hides it. The app stays in the Dock. `⌘Q` quits.
 - A copied password leaves the clipboard after a delay and when the app quits, unless the clipboard has changed.
 - The vault locks after a period without activity and when the app quits.
 
 ## Storage
 
-The vault is in `~/Library/Application Support/by.plotno.skarb/vault.json`. Names, addresses, logins, passwords and notes are encrypted. The file also has the identifier of the account, and the identifiers, sizes and revisions of the entries. Without an account it is the only copy, so include it in your backups.
+The vault is in `~/Library/Application Support/by.plotno.skarb/vault.json`. Names, addresses, logins, passwords and notes are encrypted. The files of the entries are in the folder `files` next to it. Their contents and names are encrypted too. `vault.json` also has the identifier of the account, and the identifiers, sizes and revisions of the entries. Without an account it is the only copy, so include the whole folder in your backups.
 
 ## Synchronization
 
@@ -42,7 +45,8 @@ The app exchanges encrypted entries with the account after unlocking, after each
 - An account without a vault receives the vault of the computer.
 - If the account has another vault or master password, the app asks for the master password of the account. The entries of the computer are encrypted with the key of the account and added to it.
 - An entry that changed in both places becomes two entries. The version of the computer gets the mark "(from this Mac)".
-- An edit has priority over a deletion.
+- An edit or a new file has priority over a deletion.
+- Files never change. They are uploaded, downloaded for use without a connection, and deleted together with their entry.
 - If the vault is deleted from the account, the computer keeps its copy and the app signs out.
 - Signing out leaves the vault on the computer.
 
@@ -51,7 +55,7 @@ The master password of a vault in an account is changed on the website.
 ## Security
 
 - The [encryption](https://github.com/rus-inozemtsev/skarb#encryption) is the same as on the website. It is in `src-tauri/src/crypto.rs`, with the `argon2` and `aes-gcm` crates of [RustCrypto](https://github.com/RustCrypto).
-- The master password never leaves the app. The decrypted passwords stay in the Rust process. The window receives names, addresses and logins, and the password and the notes of one entry while its form is open.
+- The master password never leaves the app. The decrypted passwords stay in the Rust process. The window receives names, addresses and logins, the names of the files, and the password and the notes of one entry while its form is open. It never receives the contents or the paths of files.
 - The app signs in with OAuth and PKCE. The refresh token is in the keychain. It gives access only to encrypted data.
 - A copied password is marked as concealed, so clipboard managers that support [nspasteboard.org](https://nspasteboard.org) do not save it.
 - Without a sign-in the app sends only requests for updates. At launch and every few hours it asks GitHub for the number of the latest version. The requests contain nothing about the vault.

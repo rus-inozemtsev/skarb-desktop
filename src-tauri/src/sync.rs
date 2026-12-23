@@ -6,9 +6,9 @@ use crate::{
     account,
     crypto::{self, Key, Vault},
     error::AppError,
-    service::{self, EncryptedItem},
-    session::{self, OpenVault, encrypt_new, mark_conflict},
-    store::{self, LocalItem, Store},
+    service::{self, EncryptedFile, EncryptedItem},
+    session::{self, OpenVault, encrypt_new, encrypt_new_file, mark_conflict},
+    store::{self, LocalFile, LocalItem, Store},
 };
 
 /// Lock that prevents parallel exchanges with the account.
@@ -26,6 +26,26 @@ enum Push {
         id: String,
         revision: u32,
     },
+    SaveFile {
+        id: String,
+        item_id: String,
+        info: String,
+    },
+    DeleteFile {
+        id: String,
+    },
+}
+
+impl From<&EncryptedItem> for LocalItem {
+    /// Describes an entry of the account that has no changes on this computer.
+    fn from(item: &EncryptedItem) -> Self {
+        Self {
+            id: item.id.clone(),
+            data: item.data.clone(),
+            revision: item.revision,
+            is_changed: false,
+        }
+    }
 }
 
 /// Adds the state of the account to the state of this computer.
@@ -33,7 +53,7 @@ enum Push {
 /// - takes entries that changed only in the account
 /// - keeps entries that changed only on this computer
 /// - if an entry changed in both places, keeps both versions as separate entries
-/// - an edit has priority over a deletion
+/// - an edit or a new file has priority over a deletion
 /// - returns the changes to send to the account
 fn reconcile(
     store: &mut Store,
@@ -79,16 +99,20 @@ fn reconcile(
             }
             _ => {}
         }
-        store.items.push(LocalItem {
-            id: item.id,
-            data: item.data,
-            revision: item.revision,
-            is_changed: false,
-        });
+        store.items.push(LocalItem::from(&item));
     }
     for mut item in local {
-        if item.is_changed {
+        let mut files: Vec<_> = store
+            .files
+            .iter_mut()
+            .filter(|file| file.item_id == item.id)
+            .collect();
+        if item.is_changed || files.iter().any(|file| file.is_new) {
+            for file in &mut files {
+                file.is_new = store::has_contents(&file.id);
+            }
             item.revision = 0;
+            item.is_changed = true;
             store.items.push(item);
         }
     }
@@ -99,6 +123,45 @@ fn reconcile(
         revision: item.revision,
     }));
     Ok(pushes)
+}
+
+/// Adds the files of the account to the files of this computer after the entries.
+///
+/// - keeps only files of existing entries
+/// - keeps files that the account does not have yet
+/// - removes files that were deleted from the account
+/// - returns the changes to send to the account
+fn reconcile_files(store: &mut Store, remote: Vec<EncryptedFile>) -> Vec<Push> {
+    let mut local = std::mem::take(&mut store.files);
+    let deleted = std::mem::take(&mut store.deleted_files);
+    let mut deletions = Vec::new();
+    let has_item = |id: &str| store.items.iter().any(|item| item.id == id);
+    for file in remote {
+        local.retain(|other| other.id != file.id);
+        if deleted.contains(&file.id) {
+            store.deleted_files.push(file.id.clone());
+            deletions.push(Push::DeleteFile { id: file.id });
+        } else if has_item(&file.item_id) {
+            store.files.push(LocalFile {
+                id: file.id,
+                item_id: file.item_id,
+                info: file.info,
+                is_new: false,
+            });
+        }
+    }
+    local.retain(|file| file.is_new && has_item(&file.item_id));
+    let mut pushes: Vec<_> = local
+        .iter()
+        .map(|file| Push::SaveFile {
+            id: file.id.clone(),
+            item_id: file.item_id.clone(),
+            info: file.info.clone(),
+        })
+        .collect();
+    store.files.append(&mut local);
+    pushes.append(&mut deletions);
+    pushes
 }
 
 /// Records in the store that the account accepted a change.
@@ -113,6 +176,12 @@ fn accept(store: &mut Store, push: &Push, revision: u32) {
             }
         }
         Push::Delete { id, .. } => store.deleted.retain(|entry| entry.id != *id),
+        Push::SaveFile { id, .. } => {
+            if let Some(file) = store.files.iter_mut().find(|file| file.id == *id) {
+                file.is_new = false;
+            }
+        }
+        Push::DeleteFile { id } => store.deleted_files.retain(|deleted| deleted != id),
     }
 }
 
@@ -129,28 +198,65 @@ fn with_same_vault<T>(
     })
 }
 
-/// Exchanges the entries of a linked vault with the account.
+/// Sends a change to the account and returns the new revision, or nothing if it was not accepted.
+fn send(push: &Push) -> Result<Option<u32>, AppError> {
+    match push {
+        Push::Save { id, data, revision } => service::save_item(id, data, *revision),
+        Push::Delete { id, revision } => {
+            Ok(service::delete_item(id, *revision)?.then_some(*revision))
+        }
+        Push::SaveFile { id, item_id, info } => {
+            if !store::has_contents(id) {
+                return Ok(None);
+            }
+            let file = EncryptedFile {
+                id: id.clone(),
+                item_id: item_id.clone(),
+                info: info.clone(),
+            };
+            Ok(service::save_file(&file, &store::read_contents(id)?)?.then_some(0))
+        }
+        Push::DeleteFile { id } => service::delete_file(id).map(|()| Some(0)),
+    }
+}
+
+/// Downloads the contents of files that are not on this computer.
+fn download_contents(vault: &Vault) -> Result<(), AppError> {
+    let files = with_same_vault(vault, |open| Ok(open.store.files.clone()))?;
+    for file in files.iter().filter(|file| !store::has_contents(&file.id)) {
+        let Some(bytes) = service::load_file(&file.id)? else {
+            continue;
+        };
+        with_same_vault(vault, |open| {
+            if open.store.files.iter().any(|other| other.id == file.id) {
+                store::write_contents(&file.id, &bytes)?;
+            }
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
+/// Exchanges the entries and the files of a linked vault with the account.
 ///
-/// - loads the entries and adds them to the vault
+/// - loads the entries and the files and adds them to the vault
 /// - sends the changes of this computer
 /// - records the accepted changes, even if a later one fails
+/// - downloads the contents of the files
 fn exchange(vault: &Vault) -> Result<(), AppError> {
     let remote = service::load_items()?;
+    let remote_files = service::load_files()?;
     let pushes = with_same_vault(vault, |open| {
         let mut store = open.store.clone();
-        let pushes = reconcile(&mut store, &open.key, remote)?;
+        let mut pushes = reconcile(&mut store, &open.key, remote)?;
+        pushes.extend(reconcile_files(&mut store, remote_files));
         open.commit(store)?;
+        store::clean_contents(&open.store)?;
         Ok(pushes)
     })?;
     let mut accepted = Vec::new();
     let result = pushes.iter().try_for_each(|push| {
-        let revision = match push {
-            Push::Save { id, data, revision } => service::save_item(id, data, *revision)?,
-            Push::Delete { id, revision } => {
-                service::delete_item(id, *revision)?.then_some(*revision)
-            }
-        };
-        accepted.extend(revision.map(|revision| (push, revision)));
+        accepted.extend(send(push)?.map(|revision| (push, revision)));
         Ok(())
     });
     if !accepted.is_empty() {
@@ -162,7 +268,7 @@ fn exchange(vault: &Vault) -> Result<(), AppError> {
             open.commit(store)
         })?;
     }
-    result
+    result.and(download_contents(vault))
 }
 
 /// Checks that the vault of this computer can belong to a user.
@@ -210,40 +316,61 @@ pub fn sync() -> Result<(), AppError> {
     exchange(&local.vault)
 }
 
-/// Encrypts the entries of a vault with the key of the vault from the account.
+/// Encrypts the entries and the files of a vault with the key of the vault from the account.
 ///
-/// - keeps a copy of the file if some entries cannot be decrypted
-/// - leaves out entries that the account already has
-/// - marks the other entries as new
+/// - finds entries that the account already has, and marks the other entries as new
+/// - encrypts the files again and binds them to the entries of the account
+/// - keeps a copy of the vault if something cannot be decrypted
 fn rekey(
     open: &OpenVault,
     key: &Key,
     remote: &[EncryptedItem],
-) -> Result<Vec<LocalItem>, AppError> {
+) -> Result<(Vec<LocalItem>, Vec<LocalFile>), AppError> {
     let known: Vec<_> = remote
         .iter()
-        .filter_map(|item| crypto::decrypt_entry(key, &item.id, &item.data))
+        .filter_map(|item| Some((item, crypto::decrypt_entry(key, &item.id, &item.data)?)))
         .collect();
-    let entries: Vec<_> = open
-        .store
-        .items
-        .iter()
-        .filter_map(|item| crypto::decrypt_entry(&open.key, &item.id, &item.data))
-        .collect();
-    if entries.len() < open.store.items.len() {
-        store::back_up()?;
+    let mut items = Vec::new();
+    let mut files = Vec::new();
+    let mut is_damaged = false;
+    for item in &open.store.items {
+        let Some(entry) = crypto::decrypt_entry(&open.key, &item.id, &item.data) else {
+            is_damaged = true;
+            continue;
+        };
+        let id = if let Some((same, _)) = known.iter().find(|(_, other)| *other == entry) {
+            same.id.clone()
+        } else {
+            let item = encrypt_new(key, &entry)?;
+            let id = item.id.clone();
+            items.push(item);
+            id
+        };
+        let attached = open
+            .store
+            .files
+            .iter()
+            .filter(|file| file.item_id == item.id && store::has_contents(&file.id));
+        for file in attached {
+            let info = crypto::decrypt_file_info(&open.key, &item.id, &file.id, &file.info);
+            let contents = store::read_contents(&file.id)?;
+            let bytes = crypto::decrypt_file(&open.key, &item.id, &file.id, &contents);
+            match info.zip(bytes) {
+                Some((info, bytes)) => files.push(encrypt_new_file(key, &id, info.name, &bytes)?),
+                None => is_damaged = true,
+            }
+        }
     }
-    entries
-        .iter()
-        .filter(|entry| !known.contains(entry))
-        .map(|entry| encrypt_new(key, entry))
-        .collect()
+    if is_damaged {
+        store::back_up(&open.store)?;
+    }
+    Ok((items, files))
 }
 
 /// Joins the open vault with the vault of the account.
 ///
 /// - opens the vault of the account with its master password
-/// - if the keys differ, encrypts the entries of this computer with the key of the account
+/// - if the keys differ, encrypts the entries and the files of this computer with the key of the account
 /// - replaces the encrypted key and exchanges the entries
 pub fn join(password: &str) -> Result<(), AppError> {
     let _exchange = EXCHANGE.lock().unwrap_or_else(PoisonError::into_inner);
@@ -257,8 +384,10 @@ pub fn join(password: &str) -> Result<(), AppError> {
         store.owner = Some(user);
         store.vault = vault.clone();
         if *open.key != *key {
-            store.items = rekey(open, &key, &remote)?;
+            (store.items, store.files) = rekey(open, &key, &remote)?;
+            store.items.extend(remote.iter().map(LocalItem::from));
             store.deleted.clear();
+            store.deleted_files.clear();
         }
         open.commit_with_key(key, store)
     })?;
@@ -271,15 +400,7 @@ pub fn download() -> Result<(), AppError> {
     let user = account::user_id()?;
     let vault = service::load_vault()?.ok_or(AppError::NoVault)?;
     let mut local = Store::new(vault, Some(user));
-    local.items = service::load_items()?
-        .into_iter()
-        .map(|item| LocalItem {
-            id: item.id,
-            data: item.data,
-            revision: item.revision,
-            is_changed: false,
-        })
-        .collect();
+    local.items = service::load_items()?.iter().map(LocalItem::from).collect();
     if store::exists()? {
         return Err(AppError::VaultExists);
     }
@@ -404,6 +525,197 @@ mod tests {
         }
         assert!(store.deleted.is_empty());
         assert!(store.items.iter().all(|item| !item.is_changed));
+    }
+
+    #[test]
+    fn keeps_new_files_and_follows_the_account() {
+        let item = |id: &str| LocalItem {
+            id: id.into(),
+            data: String::new(),
+            revision: 1,
+            is_changed: false,
+        };
+        let local = |id: &str, item_id: &str, is_new| LocalFile {
+            id: id.into(),
+            item_id: item_id.into(),
+            info: String::new(),
+            is_new,
+        };
+        let remote = |id: &str, item_id: &str| EncryptedFile {
+            id: id.into(),
+            item_id: item_id.into(),
+            info: String::new(),
+        };
+        let vault = Vault {
+            scheme: 1,
+            salt: String::new(),
+            wrapped_key: String::new(),
+        };
+        let mut store = Store::new(vault, Some("ann".into()));
+        store.items = vec![item("a")];
+        store.files = vec![
+            local("known", "a", false),
+            local("gone", "a", false),
+            local("new", "a", true),
+            local("resent", "a", true),
+            local("orphan", "b", true),
+        ];
+        store.deleted_files = vec!["deleted".into(), "deleted-twice".into()];
+        let answer = vec![
+            remote("known", "a"),
+            remote("resent", "a"),
+            remote("deleted", "a"),
+            remote("added", "a"),
+            remote("other", "b"),
+        ];
+        let pushes = reconcile_files(&mut store, answer);
+        let ids: Vec<_> = store.files.iter().map(|file| file.id.as_str()).collect();
+        assert_eq!(ids, ["known", "resent", "added", "new"]);
+        assert_eq!(pushes.len(), 2);
+        for push in &pushes {
+            accept(&mut store, push, 0);
+        }
+        assert!(store.files.iter().all(|file| !file.is_new));
+        assert!(store.deleted_files.is_empty());
+    }
+
+    /// Names and contents of the files of an entry.
+    fn open_files(name: &str) -> Vec<(String, String)> {
+        session::list_files(&find_id(name))
+            .unwrap()
+            .into_iter()
+            .map(|file| {
+                let bytes = session::read_file(&file.id).unwrap();
+                (file.name, String::from_utf8(bytes.to_vec()).unwrap())
+            })
+            .collect()
+    }
+
+    fn attach(name: &str, file: &str, contents: &str) {
+        session::add_file(&find_id(name), file.into(), contents.as_bytes()).unwrap();
+    }
+
+    fn pair(name: &str, contents: &str) -> (String, String) {
+        (name.into(), contents.into())
+    }
+
+    #[test]
+    #[ignore = "needs an empty service and an auth server that signs in without a user"]
+    fn keeps_files_without_an_account_and_syncs_them() {
+        let unlock = |password| session::unlock(password, find_account_vault).unwrap();
+        let count = || service::load_files().unwrap().len();
+
+        // Without an account.
+        use_computer("files-a");
+        account::sign_out().unwrap();
+        session::create(PASSWORD).unwrap();
+        session::save_entry(None, &entry("Server")).unwrap();
+        session::save_entry(None, &entry("Old")).unwrap();
+        attach("Server", "id_ed25519", "KEY-MARKER-A");
+        attach("Server", "cert.pem", "CERT");
+        attach("Old", "old.key", "OLD");
+        let too_large = vec![0; 10_000_001];
+        assert!(matches!(
+            session::add_file(&find_id("Old"), "large".into(), &too_large),
+            Err(AppError::FileTooLarge)
+        ));
+        session::change_password(PASSWORD, OTHER_PASSWORD).unwrap();
+        session::lock();
+        assert!(session::list_files("any").is_err());
+        unlock(OTHER_PASSWORD);
+        let both = [pair("cert.pem", "CERT"), pair("id_ed25519", "KEY-MARKER-A")];
+        assert_eq!(open_files("Server"), both);
+        let local = store::load().unwrap().unwrap();
+        assert!(!serde_json::to_string(&local).unwrap().contains("ed25519"));
+        let old = local
+            .files
+            .iter()
+            .find(|file| file.item_id == find_id("Old"));
+        let old = old.unwrap().id.clone();
+        for file in &local.files {
+            let bytes = store::read_contents(&file.id).unwrap();
+            assert!(!String::from_utf8_lossy(&bytes).contains("MARKER"));
+        }
+        session::delete_entry(&find_id("Old")).unwrap();
+        assert!(!store::has_contents(&old));
+
+        // The files move to the account, and another computer downloads them.
+        sign_in();
+        sync().unwrap();
+        assert_eq!(count(), 2);
+        use_computer("files-b");
+        download().unwrap();
+        unlock(OTHER_PASSWORD);
+        sync().unwrap();
+        assert_eq!(open_files("Server"), both);
+
+        // One computer deletes a file, and the other one adds a file to a deleted entry.
+        session::delete_file(&session::list_files(&find_id("Server")).unwrap()[0].id).unwrap();
+        sync().unwrap();
+        assert_eq!(count(), 1);
+        use_computer("files-a");
+        unlock(OTHER_PASSWORD);
+        sync().unwrap();
+        assert_eq!(open_files("Server"), both[1..]);
+        session::delete_entry(&find_id("Server")).unwrap();
+        sync().unwrap();
+        assert_eq!(count(), 0);
+        use_computer("files-b");
+        unlock(OTHER_PASSWORD);
+        attach("Server", "new.key", "NEW");
+        sync().unwrap();
+        let revived = [pair("id_ed25519", "KEY-MARKER-A"), pair("new.key", "NEW")];
+        assert_eq!(open_files("Server"), revived);
+        assert_eq!(count(), 2);
+
+        // An entry that changed in both places keeps its files.
+        use_computer("files-a");
+        unlock(OTHER_PASSWORD);
+        sync().unwrap();
+        rename("Server", "Server A");
+        sync().unwrap();
+        use_computer("files-b");
+        unlock(OTHER_PASSWORD);
+        rename("Server", "Server B");
+        attach("Server B", "third.key", "THIRD");
+        sync().unwrap();
+        assert_eq!(open_files("Server A").len(), 3);
+
+        // A computer with its own vault joins the account with its files.
+        use_computer("files-c");
+        session::create(PASSWORD).unwrap();
+        session::save_entry(None, &entry("Server A")).unwrap();
+        session::save_entry(None, &entry("Laptop")).unwrap();
+        attach("Server A", "c.key", "FROM C");
+        attach("Laptop", "laptop.key", "LAPTOP");
+        assert!(matches!(sync(), Err(AppError::JoinNeeded)));
+        join(OTHER_PASSWORD).unwrap();
+        assert_eq!(open_files("Laptop"), [pair("laptop.key", "LAPTOP")]);
+        assert_eq!(open_files("Server A").len(), 4);
+        assert_eq!(count(), 5);
+
+        // The master password changes on the website.
+        let vault = service::load_vault().unwrap().unwrap();
+        let key = crypto::open_vault(&vault, OTHER_PASSWORD).unwrap();
+        let changed = crypto::wrap_key(&key, PASSWORD).unwrap();
+        service::replace_vault(&changed, &vault).unwrap();
+        use_computer("files-a");
+        unlock(PASSWORD);
+        sync().unwrap();
+        assert_eq!(open_files("Laptop"), [pair("laptop.key", "LAPTOP")]);
+        assert_eq!(open_files("Server A").len(), 4);
+
+        // The vault is deleted from the account, stays on the computer and returns to the account.
+        service::delete_vault().unwrap();
+        assert!(matches!(sync(), Err(AppError::VaultDeleted)));
+        assert_eq!(open_files("Server A").len(), 4);
+        sign_in();
+        sync().unwrap();
+        assert_eq!(count(), 5);
+
+        service::delete_vault().unwrap();
+        account::sign_out().unwrap();
+        session::forget().unwrap();
     }
 
     /// Creates an empty directory for the files of one simulated computer.
@@ -579,6 +891,9 @@ mod tests {
         session::unlock(PASSWORD, find_account_vault).unwrap();
         rename("Bank", "Post");
         assert_eq!(open_names(), ["Post"]);
+        attach("Post", "id_rsa", "KEY");
+        assert!(matches!(sync(), Err(AppError::Offline)));
+        assert_eq!(open_files("Post"), [pair("id_rsa", "KEY")]);
         account::sign_out().unwrap();
         session::forget().unwrap();
     }

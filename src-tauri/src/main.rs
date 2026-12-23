@@ -21,7 +21,7 @@ mod window;
 
 use std::{process::Command, thread, time::Duration};
 
-use tauri::{AppHandle, Emitter, RunEvent, WindowEvent};
+use tauri::{AppHandle, DragDropEvent, Emitter, RunEvent, WindowEvent};
 use tauri_plugin_global_shortcut::{
     Builder, Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
 };
@@ -72,6 +72,7 @@ fn watch_activity(app: AppHandle) {
 fn main() {
     tauri::Builder::default()
         .plugin(Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::get_status,
@@ -89,6 +90,11 @@ fn main() {
             commands::get_entry,
             commands::save_entry,
             commands::delete_entry,
+            commands::get_files,
+            commands::attach_files,
+            commands::attach_dropped,
+            commands::save_file,
+            commands::delete_file,
             commands::lock,
             commands::touch,
             commands::copy_password,
@@ -115,11 +121,15 @@ fn main() {
             }
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 window::hide(tauri::Manager::app_handle(window));
             }
+            WindowEvent::DragDrop(DragDropEvent::Drop { paths, position }) => {
+                window::drop_files(window, paths, *position);
+            }
+            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

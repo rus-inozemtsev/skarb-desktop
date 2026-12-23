@@ -24,6 +24,14 @@ pub enum AppError {
     VaultDeleted,
     /// The account has the largest number of entries.
     TooManyItems,
+    /// The files of the account take all available space.
+    StorageFull,
+    /// The file is larger than the vault accepts.
+    FileTooLarge,
+    /// A folder cannot be added to an entry.
+    NotAFile,
+    /// The contents of the file are not on this computer yet.
+    FileMissing,
     /// The vault is locked.
     Locked,
     /// The master password does not open the vault.
@@ -53,6 +61,10 @@ impl AppError {
             Self::OtherAccount => "other_account",
             Self::VaultDeleted => "vault_deleted",
             Self::TooManyItems => "too_many_items",
+            Self::StorageFull => "storage_full",
+            Self::FileTooLarge => "file_too_large",
+            Self::NotAFile => "not_a_file",
+            Self::FileMissing => "file_missing",
             Self::Locked => "locked",
             Self::WrongPassword => "wrong_password",
             Self::UnknownScheme => "unknown_scheme",

@@ -13,6 +13,20 @@ interface Entry {
   url: string;
   login: string;
   has_password: boolean;
+  file_count: number;
+}
+
+/** File of an entry. The size is in bytes. */
+interface AttachedFile {
+  id: string;
+  name: string;
+  size: number;
+}
+
+/** Position on the page. */
+interface Position {
+  x: number;
+  y: number;
 }
 
 /** Entry in the form. */
@@ -53,6 +67,7 @@ const SCREENS = [
   "change",
   "open",
   "editor",
+  "files",
   "settings",
 ] as const;
 
@@ -67,6 +82,10 @@ const ERRORS: Record<string, string> = {
   signed_out: "Not signed in",
   vault_exists: "This Mac already has a vault",
   too_many_items: "The account has the largest number of entries",
+  storage_full: "The files of the account take all available space",
+  file_too_large: "A file can take up to 10 MB",
+  not_a_file: "Folders cannot be attached. Compress the folder first.",
+  file_missing: "The file is not on this Mac yet. Connect to sync.",
   other_account:
     "This vault belongs to another account. Sign in to that one to sync.",
   vault_deleted:
@@ -81,6 +100,7 @@ const SYNC_LABELS: Record<string, string> = {
   join_needed: "Finish syncing",
   other_account: "Another account",
   too_many_items: "Account is full",
+  storage_full: "Storage is full",
 };
 
 let entries: Entry[] = [];
@@ -94,6 +114,9 @@ let isSyncNeeded = false;
 let edited: { id: string; version: string } | null = null;
 let newVersion: string | null = null;
 let isInstalling = false;
+let files: AttachedFile[] = [];
+let selectedFileId: string | null = null;
+let openEntry: Entry | null = null;
 let runMessageAction = async () => {};
 let runMessageOther = () => {};
 
@@ -108,6 +131,7 @@ const field = (id: string) => find<HTMLInputElement>(id);
 const password = field("password");
 const search = field("search");
 const list = find("entries");
+const fileList = find("file-list");
 const entryPassword = field("entry-password");
 
 /** Fields of the entry form by the names of the fields of an entry. */
@@ -190,7 +214,11 @@ function showMessage(message: Message) {
 function showLocked() {
   isOpen = false;
   entries = [];
+  files = [];
+  openEntry = null;
   list.replaceChildren();
+  fileList.replaceChildren();
+  find("files-title").textContent = "";
   search.value = "";
   show("locked", password);
 }
@@ -269,6 +297,9 @@ async function sync() {
     try {
       code = "";
       showEntries(await invoke<Summary>("sync_vault"));
+      if (screen === "files") {
+        await loadFiles();
+      }
     } catch (error) {
       code = String(error);
     }
@@ -483,6 +514,195 @@ function deleteEntry({ id, name }: Entry) {
   });
 }
 
+/** Formats the size of a file. */
+function formatSize(size: number): string {
+  if (size < 1000) {
+    return `${size} B`;
+  }
+  return size < 1_000_000
+    ? `${(size / 1000).toFixed(1)} KB`
+    : `${(size / 1_000_000).toFixed(1)} MB`;
+}
+
+/** Creates the row of a file. */
+function createFileRow(file: AttachedFile): HTMLLIElement {
+  const row = document.createElement("li");
+  row.role = "option";
+  row.ariaSelected = String(file.id === selectedFileId);
+  const text = document.createElement("div");
+  const name = document.createElement("p");
+  name.textContent = file.name;
+  const size = document.createElement("p");
+  size.className = "muted";
+  size.textContent = formatSize(file.size);
+  text.append(name, size);
+  row.append(
+    text,
+    createButton("Save", "↩", () => saveFile(file)),
+    createButton("Delete", "⌘⌫", async () => deleteFile(file)),
+  );
+  row.addEventListener("click", () => {
+    selectedFileId = file.id;
+    renderFiles();
+  });
+  return row;
+}
+
+/** Draws the files of the open entry and keeps one of them selected. */
+function renderFiles() {
+  if (!files.some(({ id }) => id === selectedFileId)) {
+    selectedFileId = files[0]?.id ?? null;
+  }
+  fileList.replaceChildren(...files.map(createFileRow));
+  fileList
+    .querySelector('[aria-selected="true"]')
+    ?.scrollIntoView({ block: "nearest" });
+  find("files-empty").hidden = files.length > 0;
+}
+
+/** Loads the files of the open entry, or returns to the list if the entry is gone. */
+async function loadFiles() {
+  const id = openEntry?.id;
+  if (!id || !entries.some((entry) => entry.id === id)) {
+    showList();
+    return;
+  }
+  const loaded = await invoke<AttachedFile[]>("get_files", { entryId: id });
+  if (openEntry?.id === id) {
+    files = loaded;
+    renderFiles();
+  }
+}
+
+/** Opens the screen with the files of an entry. */
+async function showFiles(entry: Entry) {
+  openEntry = entry;
+  files = [];
+  await loadFiles();
+  setStatus("");
+  find("files-title").textContent = `Files of ${entry.name}`;
+  show("files", fileList);
+}
+
+/**
+ * Adds files to an entry.
+ *
+ * - runs the command that chooses the files
+ * - shows the files of the entry and synchronizes the vault
+ */
+async function attach(command: "attach_files" | "attach_dropped", id: string) {
+  setStatus("");
+  const count = await invoke<number>(command, { entryId: id });
+  if (count === 0) {
+    return;
+  }
+  showEntries(await invoke<Summary>("get_summary"));
+  const entry = entries.find((other) => other.id === id);
+  if (entry) {
+    await showFiles(entry);
+  }
+  setStatus(count === 1 ? "The file is attached" : `${count} files attached`);
+  void sync();
+}
+
+/** Adds files that the user chooses to the open entry. */
+async function attachFiles() {
+  if (openEntry) {
+    await attach("attach_files", openEntry.id);
+  }
+}
+
+/** Saves a decrypted file where the user chooses. */
+async function saveFile({ id, name }: AttachedFile) {
+  setStatus("");
+  if (await invoke<boolean>("save_file", { id })) {
+    setStatus(`${name} is saved`);
+  }
+  fileList.focus();
+}
+
+/** Asks whether to delete a file and deletes it. */
+function deleteFile({ id, name }: AttachedFile) {
+  const entry = openEntry;
+  const back = async () => {
+    if (entry) {
+      await showFiles(entry);
+    }
+  };
+  showMessage({
+    title: `Delete ${name}?`,
+    text: "You cannot undo this.",
+    action: "Delete",
+    run: async () => {
+      await invoke("delete_file", { id });
+      showEntries(await invoke<Summary>("get_summary"));
+      await back();
+      setStatus("Deleted");
+      void sync();
+    },
+    other: "Cancel",
+    runOther: () => void attempt(back),
+  });
+}
+
+/**
+ * Handles the keys of the list of the files.
+ *
+ * - arrows select a file
+ * - Enter saves the file to the disk
+ * - Command and Backspace deletes the file
+ */
+function handleFileKey(event: KeyboardEvent) {
+  const index = files.findIndex(({ id }) => id === selectedFileId);
+  const file = files[index];
+  if (!file) {
+    return;
+  }
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    const next = index + (event.key === "ArrowDown" ? 1 : -1);
+    selectedFileId = files[next]?.id ?? selectedFileId;
+    renderFiles();
+  } else if (event.key === "Enter") {
+    event.preventDefault();
+    void attempt(() => saveFile(file));
+  } else if (event.key === "Backspace" && event.metaKey) {
+    event.preventDefault();
+    deleteFile(file);
+  }
+}
+
+/** Finds the entry to which files dropped at a position belong, and its element. */
+function findTarget({ x, y }: Position): [Entry, Element] | null {
+  if (screen === "files" && openEntry) {
+    return [openEntry, find("files")];
+  }
+  const row = document.elementFromPoint(x, y)?.closest("#entries li");
+  const entry = row && findEntries()[[...list.children].indexOf(row)];
+  return screen === "open" && entry ? [entry, row] : null;
+}
+
+/** Marks the element on which the files will be dropped. */
+function markTarget(position: Position | null) {
+  for (const element of document.querySelectorAll(".target")) {
+    element.classList.remove("target");
+  }
+  if (position) {
+    findTarget(position)?.[1].classList.add("target");
+  }
+}
+
+/** Adds dropped files to the entry under the pointer. */
+async function dropFiles(position: Position) {
+  markTarget(null);
+  const target = findTarget(position);
+  if (target) {
+    await attach("attach_dropped", target[0].id);
+  } else if (isOpen) {
+    setStatus("Drop the files on an entry", true);
+  }
+}
+
 /** Creates a text button for a row of the list. */
 function createButton(text: string, title: string, run: () => Promise<void>) {
   const button = document.createElement("button");
@@ -514,6 +734,8 @@ function createRow(entry: Entry): HTMLLIElement {
   if (entry.login) {
     row.append(createButton("Copy login", "⇧↩", () => copyLogin(entry)));
   }
+  const label = entry.file_count ? `Files ${entry.file_count}` : "Files";
+  row.append(createButton(label, "⌘O", () => showFiles(entry)));
   row.append(createButton("Edit", "⌘↩", () => editEntry(entry)));
   row.addEventListener("click", () => {
     selectedId = entry.id;
@@ -721,8 +943,10 @@ function goBack() {
   if (screen === "open" && search.value) {
     search.value = "";
     render();
+  } else if (screen === "message" && isOpen) {
+    runMessageOther();
   } else if (screen === "message" || screen === "create") {
-    if (isOpen || screen === "create") {
+    if (screen === "create") {
       leave();
     } else {
       void invoke("hide");
@@ -744,9 +968,22 @@ function leave() {
   }
 }
 
+/** Opens the files of the selected entry. */
+function openFiles() {
+  if (screen === "open") {
+    withSelected(showFiles);
+  }
+}
+
+/** Adds files to the open entry on the screen with the files, or an entry on the other screens. */
+function add() {
+  return screen === "files" ? attachFiles() : addEntry();
+}
+
 /** Actions of the keys with Command. */
 const COMMANDS: Record<string, () => Promise<void> | void> = {
-  KeyN: addEntry,
+  KeyN: add,
+  KeyO: openFiles,
   KeyL: lock,
   Comma: showSettings,
 };
@@ -810,12 +1047,14 @@ function onClick(id: string, run: () => Promise<void> | void) {
 
 search.addEventListener("input", render);
 search.addEventListener("keydown", handleListKey);
+fileList.addEventListener("keydown", handleFileKey);
 document.addEventListener("keydown", handleKey);
 onClick("message-action", () => runMessageAction());
 onClick("message-other", () => runMessageOther());
 onClick("forget", () => forgetVault(showLocked));
 onClick("delete-vault", () => forgetVault(showList));
 onClick("add", addEntry);
+onClick("attach", attachFiles);
 onClick("sync", resolveSync);
 onClick("lock", lock);
 onClick("more", showSettings);
@@ -830,6 +1069,7 @@ for (const id of [
   "join-cancel",
   "change-cancel",
   "editor-cancel",
+  "files-close",
   "settings-close",
 ]) {
   onClick(id, leave);
@@ -858,6 +1098,13 @@ void listen("locked", () => {
   setStatus("");
   showLocked();
 });
+void listen<Position>("files-dropped", ({ payload }) =>
+  attempt(() => dropFiles(payload)),
+);
+void listen<{ position: Position }>("tauri://drag-over", ({ payload }) =>
+  markTarget(payload.position),
+);
+void listen("tauri://drag-leave", () => markTarget(null));
 void listen("update", checkUpdate);
 void attempt(checkUpdate);
 void attempt(start);

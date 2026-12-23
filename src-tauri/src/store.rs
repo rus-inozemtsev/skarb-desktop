@@ -2,28 +2,38 @@
 //! @see https://doc.rust-lang.org/std/os/unix/fs/trait.OpenOptionsExt.html
 
 use std::{
-    fs::{self, File, OpenOptions},
+    fs::{self, File, OpenOptions, Permissions},
     io::{ErrorKind, Write},
-    os::unix::fs::OpenOptionsExt,
-    path::PathBuf,
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
+    path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
 };
 
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::{crypto::Vault, error::AppError};
 
 /// Version of the file format.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 
 /// Name of the file with the vault.
 const FILE: &str = "vault.json";
 
-/// Name of the temporary file that replaces the vault after a complete write.
-const TEMPORARY_FILE: &str = "vault.json.tmp";
-
 /// Name of the copy that keeps damaged entries when the key of the vault changes.
 const BACKUP_FILE: &str = "vault.backup.json";
+
+/// Directory with the encrypted contents of the files of the entries.
+const FILES_DIRECTORY: &str = "files";
+
+/// Copy of the directory with the contents that is made together with the copy of the vault.
+const FILES_BACKUP_DIRECTORY: &str = "files.backup";
+
+/// Extension of a file that is not completely written.
+const TEMPORARY_EXTENSION: &str = "tmp";
+
+/// Permissions of a file that only the user can read and write.
+const PRIVATE_MODE: u32 = 0o600;
 
 /// Directory with the files of the app.
 static DIRECTORY: Mutex<Option<PathBuf>> = Mutex::new(None);
@@ -47,7 +57,19 @@ pub struct DeletedItem {
     pub revision: u32,
 }
 
-/// Contents of the file. All entries are encrypted.
+/// File of an entry on this computer. Its encrypted contents are in a separate file.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalFile {
+    pub id: String,
+    pub item_id: String,
+    /// Encrypted name and size.
+    pub info: String,
+    /// Whether the account does not have the file yet.
+    pub is_new: bool,
+}
+
+/// Contents of the file with the vault. All entries are encrypted.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Store {
     format: u32,
@@ -56,6 +78,11 @@ pub struct Store {
     pub vault: Vault,
     pub items: Vec<LocalItem>,
     pub deleted: Vec<DeletedItem>,
+    #[serde(default)]
+    pub files: Vec<LocalFile>,
+    /// Identifiers of deleted files that may still exist in the account.
+    #[serde(default)]
+    pub deleted_files: Vec<String>,
 }
 
 impl Store {
@@ -67,16 +94,26 @@ impl Store {
             vault,
             items: Vec::new(),
             deleted: Vec::new(),
+            files: Vec::new(),
+            deleted_files: Vec::new(),
         }
     }
 
-    /// Separates the store from the account, so that all entries count as new.
+    /// Separates the store from the account.
+    ///
+    /// - marks all entries and files as new
+    /// - removes files whose contents are not on this computer
     pub fn unlink(&mut self) {
         self.owner = None;
         self.deleted.clear();
         for item in &mut self.items {
             item.revision = 0;
             item.is_changed = true;
+        }
+        self.deleted_files.clear();
+        self.files.retain(|file| has_contents(&file.id));
+        for file in &mut self.files {
+            file.is_new = true;
         }
     }
 }
@@ -121,20 +158,18 @@ pub fn load() -> Result<Option<Store>, AppError> {
     if header.format > FORMAT {
         return Err(AppError::UnknownScheme);
     }
-    serde_json::from_slice(&bytes)
-        .map(Some)
-        .map_err(AppError::other)
+    let mut store: Store = serde_json::from_slice(&bytes).map_err(AppError::other)?;
+    store.format = FORMAT;
+    Ok(Some(store))
 }
 
-/// Writes the vault.
+/// Writes a file completely or not at all.
 ///
 /// - writes a temporary file that only the user can read
 /// - waits until the data is on the disk
 /// - replaces the previous file
-pub fn save(store: &Store) -> Result<(), AppError> {
-    let bytes = serde_json::to_vec(store).map_err(AppError::other)?;
-    let target = path(FILE)?;
-    let temporary = path(TEMPORARY_FILE)?;
+fn write_file(target: &Path, bytes: &[u8]) -> Result<(), AppError> {
+    let temporary = target.with_added_extension(TEMPORARY_EXTENSION);
     let write = || {
         if let Some(directory) = target.parent() {
             fs::create_dir_all(directory)?;
@@ -143,26 +178,100 @@ pub fn save(store: &Store) -> Result<(), AppError> {
             .write(true)
             .create(true)
             .truncate(true)
-            .mode(0o600)
+            .mode(PRIVATE_MODE)
             .open(&temporary)?;
-        file.write_all(&bytes)?;
+        file.write_all(bytes)?;
         file.sync_all()?;
-        fs::rename(&temporary, &target)
+        fs::rename(&temporary, target)
     };
     write().map_err(AppError::other)
 }
 
-/// Copies the file with the vault next to it.
-pub fn back_up() -> Result<(), AppError> {
-    fs::copy(path(FILE)?, path(BACKUP_FILE)?)
-        .map(|_| ())
-        .map_err(AppError::other)
+/// Writes the vault.
+pub fn save(store: &Store) -> Result<(), AppError> {
+    let bytes = serde_json::to_vec(store).map_err(AppError::other)?;
+    write_file(&path(FILE)?, &bytes)
 }
 
-/// Deletes the vault from this computer.
-pub fn delete() -> Result<(), AppError> {
-    match fs::remove_file(path(FILE)?) {
+/// Returns the path of the encrypted contents of a file.
+fn contents_path(id: &str) -> Result<PathBuf, AppError> {
+    let id = Uuid::parse_str(id).map_err(AppError::other)?;
+    Ok(path(FILES_DIRECTORY)?.join(id.to_string()))
+}
+
+/// Checks that the encrypted contents of a file are on this computer.
+pub fn has_contents(id: &str) -> bool {
+    contents_path(id).is_ok_and(|path| path.exists())
+}
+
+/// Reads the encrypted contents of a file.
+pub fn read_contents(id: &str) -> Result<Vec<u8>, AppError> {
+    fs::read(contents_path(id)?).map_err(AppError::other)
+}
+
+/// Writes the encrypted contents of a file.
+pub fn write_contents(id: &str, bytes: &[u8]) -> Result<(), AppError> {
+    write_file(&contents_path(id)?, bytes)
+}
+
+/// Writes a decrypted file outside the vault so that only the user can read it.
+pub fn export(target: &Path, bytes: &[u8]) -> Result<(), AppError> {
+    let write = || {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(PRIVATE_MODE)
+            .open(target)?;
+        file.set_permissions(Permissions::from_mode(PRIVATE_MODE))?;
+        file.write_all(bytes)
+    };
+    write().map_err(AppError::other)
+}
+
+/// Treats a missing file or directory as deleted.
+fn ignore_missing(result: std::io::Result<()>) -> Result<(), AppError> {
+    match result {
         Err(error) if error.kind() != ErrorKind::NotFound => Err(AppError::other(error)),
         _ => Ok(()),
     }
+}
+
+/// Deletes the contents of files that are not in the store.
+pub fn clean_contents(store: &Store) -> Result<(), AppError> {
+    let entries = match fs::read_dir(path(FILES_DIRECTORY)?) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        result => result.map_err(AppError::other)?,
+    };
+    for entry in entries {
+        let entry = entry.map_err(AppError::other)?;
+        let name = entry.file_name();
+        if !store.files.iter().any(|file| name == file.id.as_str()) {
+            ignore_missing(fs::remove_file(entry.path()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Copies the vault and the contents of its files next to them.
+pub fn back_up(store: &Store) -> Result<(), AppError> {
+    let directory = path(FILES_BACKUP_DIRECTORY)?;
+    let copy = || {
+        fs::copy(path(FILE)?, path(BACKUP_FILE)?).map_err(AppError::other)?;
+        fs::create_dir_all(&directory).map_err(AppError::other)?;
+        for file in store.files.iter().filter(|file| has_contents(&file.id)) {
+            fs::copy(contents_path(&file.id)?, directory.join(&file.id))
+                .map_err(AppError::other)?;
+        }
+        Ok(())
+    };
+    copy()
+}
+
+/// Deletes the vault, its files and their copies from this computer.
+pub fn delete() -> Result<(), AppError> {
+    ignore_missing(fs::remove_file(path(FILE)?))?;
+    ignore_missing(fs::remove_dir_all(path(FILES_DIRECTORY)?))?;
+    ignore_missing(fs::remove_file(path(BACKUP_FILE)?))?;
+    ignore_missing(fs::remove_dir_all(path(FILES_BACKUP_DIRECTORY)?))
 }

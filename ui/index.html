@@ -133,10 +133,10 @@
         autocomplete="off"
         spellcheck="false"
       />
-      <ul id="entries" role="listbox" aria-label="Entries"></ul>
+      <ul id="entries" class="list" role="listbox" aria-label="Entries"></ul>
       <p id="empty" class="muted" hidden></p>
-      <p id="hints" class="muted">
-        ↩ copy password · ⇧↩ copy login · ⌘↩ edit · ⌘⌫ delete
+      <p class="muted hints">
+        ↩ copy password · ⇧↩ copy login · ⌘↩ edit · ⌘O files · ⌘⌫ delete
       </p>
       <footer>
         <button tabindex="0" id="add" type="button" class="link">
@@ -212,6 +212,31 @@
           </button>
         </div>
       </form>
+    </main>
+
+    <main id="files" hidden>
+      <h1 id="files-title"></h1>
+      <ul
+        id="file-list"
+        class="list"
+        role="listbox"
+        aria-labelledby="files-title"
+        tabindex="0"
+      ></ul>
+      <p id="files-empty" class="muted">
+        No files yet. Keep SSH keys, certificates and other files up to 10 MB
+        here. They are encrypted on this Mac. Press ⌘N or drop files on the
+        window.
+      </p>
+      <p class="muted hints">↩ save to disk · ⌘⌫ delete</p>
+      <footer>
+        <button tabindex="0" id="attach" type="button" class="link">
+          Attach files <kbd>⌘N</kbd>
+        </button>
+        <button tabindex="0" id="files-close" type="button" class="link">
+          Back <kbd>esc</kbd>
+        </button>
+      </footer>
     </main>
 
     <main id="settings" class="screen" hidden>
