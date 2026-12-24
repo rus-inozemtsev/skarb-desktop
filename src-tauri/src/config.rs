@@ -14,3 +14,6 @@ pub const AUTH_URL: &str = match option_env!("SKARB_AUTH_URL") {
 
 /// Identifier of the app in the auth service.
 pub const CLIENT_ID: &str = "skarb-desktop";
+
+/// Address of the documentation.
+pub const DOCS_URL: &str = "https://plotno.by/docs/skarb";

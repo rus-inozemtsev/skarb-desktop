@@ -38,6 +38,7 @@ Everything works from the keyboard:
 - A saved file can be read only by the current user of the computer.
 - A deleted entry or file disappears at once and can be returned for a few seconds. If the app quits during this time, it is not deleted.
 - With a mouse, a click selects an entry and a double click copies its password. The other actions of the selected entry are at the bottom of the window.
+- [The documentation](https://plotno.by/docs/skarb) opens from the menu Help and from the settings.
 - Closing the window hides it. The app stays in the Dock. `⌘Q` quits.
 - A generated password has lowercase and uppercase letters, digits and `_`, at least one of each. A double click selects it as a whole.
 - A copied password leaves the clipboard after a delay and when the app quits, unless the clipboard has changed.

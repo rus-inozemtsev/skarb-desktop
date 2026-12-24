@@ -10,7 +10,7 @@ use zeroize::Zeroizing;
 
 use crate::{
     account,
-    config::SKARB_URL,
+    config::{DOCS_URL, SKARB_URL},
     crypto::Entry,
     error::AppError,
     open_url,
@@ -248,6 +248,12 @@ pub fn hide(app: AppHandle) {
 #[tauri::command(async)]
 pub fn open_website() -> Result<()> {
     open_url(SKARB_URL)
+}
+
+/// Opens the documentation.
+#[tauri::command(async)]
+pub fn open_docs() -> Result<()> {
+    open_url(DOCS_URL)
 }
 
 /// Returns the number of the new version, if one was found.

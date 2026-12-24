@@ -15,6 +15,7 @@ mod error;
 mod http;
 mod installer;
 mod keychain;
+mod menu;
 mod native_host;
 mod peer;
 mod profile;
@@ -98,6 +99,8 @@ fn main() {
         return;
     }
     tauri::Builder::default()
+        .menu(menu::create)
+        .on_menu_event(menu::handle)
         .plugin(Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -135,6 +138,7 @@ fn main() {
             commands::copy_login,
             commands::hide,
             commands::open_website,
+            commands::open_docs,
             commands::get_update,
             commands::install_update,
         ])

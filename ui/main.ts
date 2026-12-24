@@ -1509,6 +1509,7 @@ onClick("account", toggleAccount);
 onClick("sync-now", () => resolveSync());
 onClick("change-password", changePassword);
 onClick("website", () => invoke("open_website"));
+onClick("docs", () => invoke("open_docs"));
 onClick("reveal", FORM_KEYS.KeyV);
 onClick("generate", () => generate());
 find("lengths").append(...lengthButtons);
