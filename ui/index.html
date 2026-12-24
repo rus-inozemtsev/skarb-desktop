@@ -672,13 +672,18 @@
             <div class="split">
               <span id="shortcut-title"
                 >Show or hide the window from any app</span
-              ><button
-                tabindex="0"
-                id="shortcut"
-                type="button"
-                class="ui-button ui-button-secondary"
-                aria-describedby="shortcut-title"
-              ></button>
+              ><span class="actions"
+                ><kbd id="shortcut-keys" class="ui-key"></kbd
+                ><button
+                  tabindex="0"
+                  id="shortcut"
+                  type="button"
+                  class="ui-button ui-button-secondary"
+                  aria-describedby="shortcut-title shortcut-keys"
+                >
+                  Change
+                </button></span
+              >
             </div>
             <p id="shortcut-error" role="alert" class="ui-error"></p>
             <label class="check"

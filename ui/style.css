@@ -450,8 +450,11 @@ form {
 
 .actions {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   gap: 8px;
+  align-items: center;
+  max-width: 100%;
 }
 
 .actions.quiet {
@@ -498,11 +501,6 @@ form {
 
 #status.ui-notice:not(:has(button)) {
   padding: 8px 16px;
-}
-
-#status button {
-  color: var(--foreground);
-  font-weight: 600;
 }
 
 #status:empty {

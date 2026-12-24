@@ -1110,7 +1110,8 @@ function moveSelection(step: number) {
 /** Shows the global shortcut and the launch at login. */
 async function showAppSettings() {
   const settings = await invoke<Settings>("get_settings");
-  shortcutButton.textContent = settings.shortcut;
+  shortcutButton.textContent = "Change";
+  find("shortcut-keys").textContent = settings.shortcut;
   find("global-key").textContent = settings.shortcut;
   autostart.checked = settings.is_launched_at_login;
   find("shortcut-error").textContent = settings.has_shortcut
