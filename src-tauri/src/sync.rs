@@ -312,7 +312,7 @@ fn check_owner(store: &Store, user: &str) -> Result<(), AppError> {
 ///
 /// - updates the name and the email of the user
 /// - creates the vault in an account that has none
-/// - keeps the vault on this computer if it was deleted from the account, and signs the user out
+/// - signs the user out if the vault was deleted from the account, and keeps it on this computer
 /// - asks for the master password of the account if the vaults differ
 /// - exchanges the entries
 pub fn sync() -> Result<(), AppError> {
@@ -325,14 +325,12 @@ pub fn sync() -> Result<(), AppError> {
         Some(vault) if vault.has_same_key(&local.vault) => {}
         Some(_) => return Err(AppError::JoinNeeded),
         None if local.owner.is_some() => {
+            account::sign_out()?;
             with_same_vault(&local.vault, |open| {
                 let mut store = open.store.clone();
                 store.unlink();
                 open.commit(store)
             })?;
-            if let Err(error) = account::sign_out() {
-                eprintln!("Failed to revoke the token: {error:?}");
-            }
             return Err(AppError::VaultDeleted);
         }
         None => service::create_vault(&local.vault)?,

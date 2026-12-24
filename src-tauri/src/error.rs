@@ -1,5 +1,6 @@
 //! @see https://github.com/rus-inozemtsev/plotno-desktop
 //! @see https://doc.rust-lang.org/std/fmt/trait.Display.html
+//! @see https://docs.rs/ureq/latest/ureq/enum.Error.html
 //! @see https://v2.tauri.app/develop/calling-rust/#error-handling
 
 use std::fmt;

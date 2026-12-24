@@ -26,10 +26,14 @@ pub static ACCOUNT: Account = Account::new(Options {
     },
 });
 
-/// Deletes the profile if the sign-in has ended, and converts the result of a request.
+/// Converts the result of a request.
+///
+/// - deletes the profile if the sign-in has ended, and logs a failure of the deletion
 fn check<T>(result: Result<T, Error>) -> Result<T, AppError> {
-    if matches!(result, Err(Error::SignedOut)) {
-        store::delete_profile()?;
+    if matches!(result, Err(Error::SignedOut))
+        && let Err(error) = store::delete_profile()
+    {
+        eprintln!("Failed to delete the profile: {error:?}");
     }
     result.map_err(Into::into)
 }
@@ -49,14 +53,20 @@ pub fn is_signed_in() -> Result<bool, AppError> {
     Ok(ACCOUNT.is_signed_in()?)
 }
 
-/// Signs the user in through the browser and deletes the profile of the previous user.
+/// Signs the user in through the browser.
+///
+/// - deletes the profile of the previous user
+/// - opens the sign-in page and saves the refresh token
 pub fn sign_in(open: impl FnOnce(&str) -> Result<(), AppError>) -> Result<(), AppError> {
-    ACCOUNT.sign_in(LANGUAGE, open)?;
-    store::delete_profile()
+    store::delete_profile()?;
+    ACCOUNT.sign_in(LANGUAGE, open)
 }
 
-/// Signs the user out and deletes the profile.
+/// Signs the user out.
+///
+/// - deletes the profile
+/// - deletes the refresh token and revokes it
 pub fn sign_out() -> Result<(), AppError> {
-    ACCOUNT.sign_out()?;
-    store::delete_profile()
+    store::delete_profile()?;
+    Ok(ACCOUNT.sign_out()?)
 }

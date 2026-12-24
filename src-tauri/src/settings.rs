@@ -79,6 +79,10 @@ pub fn get_settings(app: AppHandle) -> Settings {
 }
 
 /// Replaces the global shortcut.
+///
+/// - rejects a shortcut that is not allowed or is taken
+/// - registers and saves the new shortcut
+/// - releases the previous one
 #[tauri::command(async)]
 pub fn set_shortcut(app: AppHandle, shortcut: &str) -> Result<(), AppError> {
     Ok(shortcuts::change(&app, SHORTCUT, shortcut)?)
