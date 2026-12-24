@@ -10,28 +10,33 @@ A password manager that keeps an encrypted vault with passwords and files on the
 
 Everything works from the keyboard:
 
-| Keys           | Action                                                   |
-| -------------- | -------------------------------------------------------- |
-| `⌃⌥⌘P`         | Shows and hides the window from any app                  |
-| `↑` `↓`        | Selects an entry                                         |
-| `Enter`        | Copies the password; on the screen with files, saves one |
-| `Shift+Enter`  | Copies the login                                         |
-| `⌘Enter`       | Edits the selected entry; in the form, saves it          |
-| `⌘N`           | Adds an entry; on the screen with files, attaches files  |
-| `⌘O`           | Opens the files of the selected entry                    |
-| `⌘⌫`           | Deletes the selected entry or file after a question      |
-| `⌥G`           | Generates a password in the form                         |
-| `⌥1` `⌥2` `⌥3` | Generates a password of 8, 12 or 16 characters           |
-| `⌥V`           | Shows or hides the password in the form                  |
-| `⌘L`           | Locks the vault                                          |
-| `⇧⌘L`          | Signs in or out                                          |
-| `⇧⌘U`          | Installs a new version when there is one                 |
-| `⌘,`           | Opens the account, the master password and the deletion  |
-| `?`            | Shows the list of the keys                               |
-| `Esc`          | Goes back or clears the search, then hides the window    |
+| Keys           | Action                                                                 |
+| -------------- | ---------------------------------------------------------------------- |
+| `⌃⌥⌘P`         | Shows and hides the window from any app                                |
+| `⌘K`           | Moves the focus to the search                                          |
+| `↑` `↓`        | Selects an entry                                                       |
+| `Enter`        | Copies the password; on the screen with files, saves one               |
+| `Shift+Enter`  | Copies the login                                                       |
+| `⌘E`           | Edits the selected entry                                               |
+| `⌘Enter`       | Saves the form                                                         |
+| `⌘N`           | Adds an entry                                                          |
+| `⌘O`           | Opens the files of the selected entry; on their screen, attaches files |
+| `⌘⌫`           | Deletes the selected entry or file                                     |
+| `⌘Z`           | Undoes the deletion                                                    |
+| `⌥G`           | Generates a password in the form                                       |
+| `⌥1` `⌥2` `⌥3` | Generates a password of 8, 12 or 16 characters                         |
+| `⌥V`           | Shows or hides the password in the form                                |
+| `⌘L`           | Locks the vault                                                        |
+| `⇧⌘L`          | Signs in or out                                                        |
+| `⇧⌘O`          | Opens the website                                                      |
+| `⌘U`           | Installs a new version when there is one                               |
+| `⌘,`           | Opens the account, the master password and the deletion                |
+| `?` `⌘/`       | Shows the list of the keys                                             |
+| `Esc`          | Goes back or clears the search, then hides the window                  |
 
 - An entry can have several files of up to 10 MB, such as SSH keys and certificates. Files can also be dropped on an entry or on the screen with its files.
 - A saved file can be read only by the current user of the computer.
+- A deleted entry or file disappears at once and can be returned for a few seconds. If the app quits during this time, it is not deleted.
 - With a mouse, a click selects an entry and a double click copies its password. The other actions of the selected entry are at the bottom of the window.
 - Closing the window hides it. The app stays in the Dock. `⌘Q` quits.
 - A generated password has lowercase and uppercase letters, digits and `_`, at least one of each. A double click selects it as a whole.

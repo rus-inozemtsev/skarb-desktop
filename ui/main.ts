@@ -1,9 +1,11 @@
 /**
  * @see https://v2.tauri.app/develop/calling-rust/
  * @see https://v2.tauri.app/develop/calling-frontend/
+ * @see https://v2.tauri.app/reference/javascript/api/namespacewindow/#isfullscreen
  */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { version } from "../package.json";
 import {
   generatePassword,
@@ -56,6 +58,12 @@ interface Summary {
   is_linked: boolean;
 }
 
+/** Entry or file that will be deleted when the time to undo it ends. */
+interface Deletion {
+  command: "delete_entry" | "delete_file";
+  id: string;
+}
+
 /** Full-window message with an action and a way out. */
 interface Message {
   title: string;
@@ -69,6 +77,9 @@ interface Message {
 
 /** Time after which a message about a finished action disappears, in milliseconds. */
 const STATUS_DURATION = 5000;
+
+/** Time during which a deletion can be undone, in milliseconds. */
+const UNDO_DURATION = 10_000;
 
 /** Errors of the synchronization that need an action of the user. */
 const ATTENTION = [
@@ -139,6 +150,8 @@ let files: AttachedFile[] = [];
 let selectedFileId: string | null = null;
 let openEntry: Entry | null = null;
 let statusTimer: ReturnType<typeof setTimeout> | undefined;
+let deletion: Deletion | null = null;
+let deletionTimer: ReturnType<typeof setTimeout> | undefined;
 let runMessageAction = async () => {};
 let runMessageOther = () => {};
 
@@ -219,7 +232,7 @@ function handleMenuKey(event: KeyboardEvent) {
 function showUpdate() {
   const button = find("update");
   button.hidden = !newVersion || screen === "editor";
-  button.innerHTML = "Install the update <kbd>⇧⌘U</kbd>";
+  button.innerHTML = "Install the update <kbd>⌘U</kbd>";
   button.title = `Version ${newVersion}`;
 }
 
@@ -260,6 +273,7 @@ function show(next: Screen, focused?: HTMLElement) {
   for (const id of SCREENS) {
     find(id).hidden = id !== next;
   }
+  find("menu-box").hidden = next !== "open";
   showUpdate();
   focused?.focus();
 }
@@ -424,6 +438,7 @@ async function sync() {
 
 /** Opens the form with the master password of the account. */
 function showJoin() {
+  void attempt(finishDeletion);
   setStatus("");
   show("join", field("account-password"));
   setHint("account-hint", null);
@@ -432,6 +447,7 @@ function showJoin() {
 
 /** Signs in through the browser and synchronizes the vault. */
 async function signIn() {
+  await finishDeletion();
   setStatus("Finish signing in in the browser", "running");
   await invoke("sign_in");
   setStatus("");
@@ -613,24 +629,79 @@ async function saveEntry() {
   void sync();
 }
 
-/** Asks whether to delete an entry and deletes it. */
-function deleteEntry({ id, name }: Entry) {
-  showMessage({
-    title: `Delete ${name}?`,
-    text: "You cannot undo this.",
-    action: "Delete",
-    isDangerous: true,
-    run: async () => {
-      await invoke("delete_entry", { id });
-      showEntries(await invoke<Summary>("get_summary"));
-      showList();
-      setStatus("Deleted");
-      void sync();
-    },
-    other: "Cancel",
-    runOther: showList,
-  });
+/** Shows the entries and the files that are left after a deletion or its undoing. */
+async function refresh() {
+  showEntries(await invoke<Summary>("get_summary"));
+  if (screen === "files") {
+    await loadFiles();
+  }
 }
+
+/** Forgets the entry or the file that is waiting for its deletion and returns it. */
+function takeDeletion(): Deletion | null {
+  const taken = deletion;
+  deletion = null;
+  clearTimeout(deletionTimer);
+  if (find("status").querySelector("button")) {
+    setStatus("");
+  }
+  return taken;
+}
+
+/** Deletes the entry or the file whose time to undo has ended. */
+async function finishDeletion() {
+  const taken = takeDeletion();
+  if (taken) {
+    await invoke(taken.command, { id: taken.id });
+    await refresh();
+    void sync();
+  }
+}
+
+/** Returns the entry or the file that is waiting for its deletion. */
+async function undoDeletion() {
+  const taken = takeDeletion();
+  if (!taken) {
+    return;
+  }
+  if (taken.command === "delete_entry") {
+    selectedId = taken.id;
+  } else {
+    selectedFileId = taken.id;
+  }
+  await refresh();
+  setStatus("Restored");
+}
+
+/**
+ * Hides an entry or a file and deletes it later.
+ *
+ * - finishes the previous deletion
+ * - hides the entry or the file
+ * - shows a button that returns it
+ * - deletes it when the time to undo ends
+ */
+async function startDeletion(next: Deletion) {
+  await finishDeletion();
+  deletion = next;
+  deletionTimer = setTimeout(() => void attempt(finishDeletion), UNDO_DURATION);
+  await refresh();
+  setStatus("Deleted", "running");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.tabIndex = 0;
+  button.innerHTML = "Undo <kbd>⌘Z</kbd>";
+  button.addEventListener("click", () => void attempt(undoDeletion));
+  find("status").append(button);
+}
+
+/** Deletes an entry with its files. */
+const deleteEntry = ({ id }: Entry) =>
+  startDeletion({ command: "delete_entry", id });
+
+/** Deletes a file. */
+const deleteFile = ({ id }: AttachedFile) =>
+  startDeletion({ command: "delete_file", id });
 
 /** Formats the size of a file. */
 function formatSize(size: number): string {
@@ -693,7 +764,7 @@ async function loadFiles() {
   }
   const loaded = await invoke<AttachedFile[]>("get_files", { entryId: id });
   if (openEntry?.id === id) {
-    files = loaded;
+    files = loaded.filter((file) => file.id !== deletion?.id);
     renderFiles();
   }
 }
@@ -744,31 +815,6 @@ async function saveFile({ id, name }: AttachedFile) {
     setStatus(`${name} is saved`);
   }
   fileList.focus();
-}
-
-/** Asks whether to delete a file and deletes it. */
-function deleteFile({ id, name }: AttachedFile) {
-  const entry = openEntry;
-  const back = async () => {
-    if (entry) {
-      await showFiles(entry);
-    }
-  };
-  showMessage({
-    title: `Delete ${name}?`,
-    text: "You cannot undo this.",
-    action: "Delete",
-    isDangerous: true,
-    run: async () => {
-      await invoke("delete_file", { id });
-      showEntries(await invoke<Summary>("get_summary"));
-      await back();
-      setStatus("Deleted");
-      void sync();
-    },
-    other: "Cancel",
-    runOther: () => void attempt(back),
-  });
 }
 
 /**
@@ -939,7 +985,7 @@ function clearSearch() {
 
 /** Shows the entries of the open vault. */
 function showEntries(summary: Summary) {
-  entries = summary.entries;
+  entries = summary.entries.filter(({ id }) => id !== deletion?.id);
   isLinked = summary.is_linked;
   if (summary.damaged > 0) {
     setStatus(`Damaged entries: ${summary.damaged}`, "error");
@@ -996,6 +1042,7 @@ function forgetVault(cancel: () => void) {
     action: "Delete the vault",
     isDangerous: true,
     run: async () => {
+      takeDeletion();
       await invoke("forget");
       isOpen = false;
       entries = [];
@@ -1010,6 +1057,7 @@ function forgetVault(cancel: () => void) {
 
 /** Locks the vault. */
 async function lock() {
+  await finishDeletion();
   await invoke("lock");
   setStatus("");
   showLocked();
@@ -1163,11 +1211,39 @@ function leave() {
   }
 }
 
-/** Opens the files of the selected entry. */
+/** Opens the files of the selected entry, or adds files on the screen with the files. */
 function openFiles() {
   if (screen === "open") {
     withSelected(showFiles);
+  } else if (screen === "files") {
+    return attachFiles();
   }
+}
+
+/** Opens the form with the selected entry. */
+function edit() {
+  if (screen === "open") {
+    withSelected(editEntry);
+  }
+}
+
+/** Deletes the selected entry or file. */
+function remove() {
+  if (screen === "open") {
+    withSelected(deleteEntry);
+  } else if (screen === "files") {
+    withFile(deleteFile);
+  }
+}
+
+/** Moves the focus to the search, and from another screen returns to the list. */
+function openSearch() {
+  if (screen !== "open") {
+    leave();
+  }
+  setMenu(false);
+  search.focus();
+  search.select();
 }
 
 /** Adds files to the open entry on the screen with the files, or an entry on the other screens. */
@@ -1193,8 +1269,25 @@ function isTyping({ target }: KeyboardEvent): boolean {
 const COMMANDS: Record<string, () => Promise<void> | void> = {
   KeyN: add,
   KeyO: openFiles,
+  KeyE: edit,
+  KeyK: openSearch,
   KeyL: lock,
   Comma: showSettings,
+  Slash: showKeys,
+};
+
+/** Actions of the keys with Shift and Command. */
+const SHIFT_COMMANDS: Record<string, () => Promise<void> | void> = {
+  KeyL: toggleAccount,
+  KeyO: () => invoke("open_website"),
+};
+
+/** Actions of the keys without modifiers outside the fields. */
+const PLAIN_KEYS: Record<string, () => Promise<void> | void> = {
+  KeyN: add,
+  KeyE: edit,
+  Slash: openSearch,
+  Backspace: remove,
 };
 
 /** Actions of the keys with Option in the form of an entry. */
@@ -1210,12 +1303,13 @@ const FORM_KEYS: Record<string, () => void> = {
  * Handles the keys that work on every screen.
  *
  * - skips keys that the list has handled
- * - runs the action of a key with Command if the vault is open
- * - signs in or out with Shift, Command and L
- * - installs the new version with Shift, Command and U
+ * - installs the new version with Command and U, also with Shift
+ * - runs the action of a key with Command, or with Shift and Command, if the vault is open
+ * - undoes a deletion with Command and Z outside a filled field
  * - runs the action of a key with Option in the form
  * - submits the form with Command and Enter
  * - opens the list of the keys with the question mark outside a filled field
+ * - runs the action of a key without modifiers outside the fields of the lists
  * - goes back with Escape
  */
 function handleKey(event: KeyboardEvent) {
@@ -1224,17 +1318,21 @@ function handleKey(event: KeyboardEvent) {
   }
   const isCommand = event.metaKey && !event.ctrlKey && !event.altKey;
   const isOption = event.altKey && !event.metaKey && !event.ctrlKey;
-  const command = COMMANDS[event.code];
+  const isPlain =
+    !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+  const isOnList = screen === "open" || screen === "files";
+  const command = (event.shiftKey ? SHIFT_COMMANDS : COMMANDS)[event.code];
   const formKey = FORM_KEYS[event.code];
-  if (isCommand && event.shiftKey && event.code === "KeyL") {
-    event.preventDefault();
-    if (isOpen) {
-      void attempt(toggleAccount);
-    }
-  } else if (isCommand && event.shiftKey && event.code === "KeyU") {
+  const plainKey = PLAIN_KEYS[event.code];
+  if (isCommand && event.code === "KeyU") {
     event.preventDefault();
     void attempt(installUpdate);
-  } else if (isCommand && !event.shiftKey && command) {
+  } else if (isCommand && event.code === "KeyZ" && deletion) {
+    if (!event.shiftKey && !isTyping(event)) {
+      event.preventDefault();
+      void attempt(undoDeletion);
+    }
+  } else if (isCommand && command) {
     event.preventDefault();
     if (isOpen && !(event.code === "KeyN" && screen === "editor")) {
       void attempt(async () => command());
@@ -1248,6 +1346,14 @@ function handleKey(event: KeyboardEvent) {
   } else if (event.key === "?" && isOpen && !isTyping(event)) {
     event.preventDefault();
     showKeys();
+  } else if (
+    isPlain &&
+    isOnList &&
+    plainKey &&
+    !(event.target instanceof HTMLInputElement)
+  ) {
+    event.preventDefault();
+    void attempt(async () => plainKey());
   } else if (event.key === "Escape" && !event.isComposing) {
     event.preventDefault();
     goBack();
@@ -1331,7 +1437,28 @@ for (const type of ["keydown", "pointerdown"]) {
   });
 }
 
-window.addEventListener("resize", render);
+/** Moves the name of the app to the edge while the window has no buttons. */
+async function updateFullScreen() {
+  const isFullScreen = await getCurrentWindow().isFullscreen();
+  document.documentElement.toggleAttribute("data-fullscreen", isFullScreen);
+}
+
+window.addEventListener("resize", () => {
+  render();
+  void attempt(updateFullScreen);
+});
+/** Marks the page while the window does not have the focus. */
+function updateFocus() {
+  if (document.hasFocus()) {
+    delete document.documentElement.dataset.window;
+  } else {
+    document.documentElement.dataset.window = "inactive";
+  }
+}
+
+window.addEventListener("blur", updateFocus);
+window.addEventListener("focus", updateFocus);
+updateFocus();
 window.addEventListener("focus", () => {
   if (screen === "open" && menu.hidden) {
     focusList();

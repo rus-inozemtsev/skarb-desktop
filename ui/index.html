@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <title>Skarb</title>
@@ -40,6 +40,35 @@
         />
       </symbol>
     </svg>
+    <div class="window-header" data-tauri-drag-region>
+      <span class="window-name" data-tauri-drag-region>Skarb</span>
+      <div id="menu-box" hidden>
+        <button
+          tabindex="0"
+          id="menu-button"
+          type="button"
+          class="icon-button"
+          title="Menu"
+          aria-label="Menu"
+          aria-haspopup="menu"
+          aria-expanded="false"
+        >
+          <svg class="icon" aria-hidden="true"><use href="#icon-menu" /></svg>
+        </button>
+        <div id="menu" role="menu" hidden>
+          <button tabindex="0" id="sync" type="button" role="menuitem"></button>
+          <button tabindex="0" id="lock" type="button" role="menuitem">
+            Lock <kbd>⌘L</kbd>
+          </button>
+          <button tabindex="0" id="settings-open" type="button" role="menuitem">
+            Settings <kbd>⌘,</kbd>
+          </button>
+          <button tabindex="0" id="keys-open" type="button" role="menuitem">
+            Keys <kbd>?</kbd>
+          </button>
+        </div>
+      </div>
+    </div>
     <button tabindex="0" id="update" type="button" hidden></button>
     <main id="loading" class="screen"><p class="muted">Please wait…</p></main>
 
@@ -258,30 +287,6 @@
         >
           <svg class="icon" aria-hidden="true"><use href="#icon-plus" /></svg>
         </button>
-        <button
-          tabindex="0"
-          id="menu-button"
-          type="button"
-          class="icon-button"
-          title="Menu"
-          aria-label="Menu"
-          aria-haspopup="menu"
-          aria-expanded="false"
-        >
-          <svg class="icon" aria-hidden="true"><use href="#icon-menu" /></svg>
-        </button>
-        <div id="menu" role="menu" hidden>
-          <button tabindex="0" id="sync" type="button" role="menuitem"></button>
-          <button tabindex="0" id="lock" type="button" role="menuitem">
-            Lock <kbd>⌘L</kbd>
-          </button>
-          <button tabindex="0" id="settings-open" type="button" role="menuitem">
-            Settings <kbd>⌘,</kbd>
-          </button>
-          <button tabindex="0" id="keys-open" type="button" role="menuitem">
-            Keyboard shortcuts <kbd>?</kbd>
-          </button>
-        </div>
       </header>
       <ul id="entries" class="list" role="listbox" aria-label="Passwords"></ul>
       <div id="empty" class="center" hidden>
@@ -317,7 +322,7 @@
           id="edit"
           type="button"
           class="icon-button"
-          title="Edit ⌘↩"
+          title="Edit ⌘E"
           aria-label="Edit"
         >
           <svg class="icon" aria-hidden="true">
@@ -458,7 +463,7 @@
           id="attach"
           type="button"
           class="icon-button filled"
-          title="Attach files ⌘N"
+          title="Attach files ⌘O"
           aria-label="Attach files"
         >
           <svg class="icon" aria-hidden="true"><use href="#icon-plus" /></svg>
@@ -478,7 +483,7 @@
           encrypted on this Mac.
         </p>
         <button tabindex="0" id="attach-first" type="button" class="primary">
-          Attach files <kbd>⌘N</kbd>
+          Attach files <kbd>⌘O</kbd>
         </button>
         <p class="muted small">or drop them on this window</p>
       </div>
@@ -527,9 +532,9 @@
           <button tabindex="0" id="change-password" type="button">
             Change the master password</button
           ><button tabindex="0" id="website" type="button">
-            Open the website</button
+            Open the website <kbd>⇧⌘O</kbd></button
           ><button tabindex="0" id="settings-keys" type="button">
-            Keyboard shortcuts <kbd>?</kbd>
+            Keys <kbd>?</kbd>
           </button>
         </section>
         <section class="card rows">
@@ -561,7 +566,7 @@
         >
           <svg class="icon" aria-hidden="true"><use href="#icon-back" /></svg>
         </button>
-        <h1>Keyboard shortcuts</h1>
+        <h1>Keys</h1>
       </header>
       <div id="key-list" class="scroll" tabindex="0">
         <section>
@@ -576,6 +581,10 @@
               <dd><kbd>⇧↩</kbd></dd>
             </div>
             <div>
+              <dt>Search</dt>
+              <dd><kbd>⌘K</kbd></dd>
+            </div>
+            <div>
               <dt>Select</dt>
               <dd><kbd>↑ ↓</kbd></dd>
             </div>
@@ -585,7 +594,7 @@
             </div>
             <div>
               <dt>Edit</dt>
-              <dd><kbd>⌘↩</kbd></dd>
+              <dd><kbd>⌘E</kbd></dd>
             </div>
             <div>
               <dt>Files</dt>
@@ -594,6 +603,10 @@
             <div>
               <dt>Delete</dt>
               <dd><kbd>⌘⌫</kbd></dd>
+            </div>
+            <div>
+              <dt>Undo the deletion</dt>
+              <dd><kbd>⌘Z</kbd></dd>
             </div>
           </dl>
         </section>
@@ -623,7 +636,7 @@
           <dl>
             <div>
               <dt>Attach</dt>
-              <dd><kbd>⌘N</kbd></dd>
+              <dd><kbd>⌘O</kbd></dd>
             </div>
             <div>
               <dt>Save to disk</dt>
@@ -655,11 +668,15 @@
               <dd><kbd>⌘,</kbd></dd>
             </div>
             <div>
-              <dt>Install the update</dt>
-              <dd><kbd>⇧⌘U</kbd></dd>
+              <dt>Open the website</dt>
+              <dd><kbd>⇧⌘O</kbd></dd>
             </div>
             <div>
-              <dt>Shortcuts</dt>
+              <dt>Install the update</dt>
+              <dd><kbd>⌘U</kbd></dd>
+            </div>
+            <div>
+              <dt>Keys</dt>
               <dd><kbd>?</kbd></dd>
             </div>
             <div>

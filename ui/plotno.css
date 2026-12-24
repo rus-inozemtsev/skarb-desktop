@@ -1,0 +1,110 @@
+/**
+ * Design values shared by all plotno products. The source is the-book/assets/plotno.css.
+ *
+ * @see https://tailwindcss.com/docs/theme#referencing-other-variables
+ * @see https://tailwindcss.com/docs/colors
+ */
+:root {
+  color-scheme: light;
+
+  --background: oklch(98% 0.016 73.684); /* orange-50 */
+  --surface: #fff; /* white */
+  --foreground: oklch(14.5% 0 none); /* neutral-950 */
+  --muted: oklch(43.9% 0 none); /* neutral-600 */
+  --line: oklch(90.1% 0.076 70.697); /* orange-200 */
+  --field: oklch(55.3% 0.013 58.071); /* stone-500 */
+  --hover: oklch(95.4% 0.038 75.164); /* orange-100 */
+  --danger: oklch(50.5% 0.213 27.518); /* red-700 */
+  --mark: oklch(50.5% 0.213 27.518); /* red-700 */
+  --window-name: rgb(0 0 0 / 65.5%);
+  --window-name-inactive: rgb(0 0 0 / 28%);
+
+  --page-width: 64rem;
+  --text-width: 42rem;
+  --dialog-width: 28rem;
+  --dialog-wide-width: 36rem;
+  --gutter: 1.5rem;
+  --sidebar-width: 16rem;
+  --bar-height: 3.5rem;
+  --window-bar-height: 44px;
+  --window-name-inset: 91px;
+  --control-height: 2.25rem;
+  --touch-height: 2.75rem;
+  --control-radius: 0.5rem;
+  --panel-radius: 0.75rem;
+
+  --font-main:
+    var(--font-commissioner, "Commissioner"), ui-sans-serif, system-ui,
+    sans-serif;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --background: oklch(14.7% 0.004 49.25); /* stone-950 */
+  --surface: oklch(21.6% 0.006 56.043); /* stone-900 */
+  --foreground: oklch(98% 0.016 73.684); /* orange-50 */
+  --muted: oklch(70.9% 0.01 56.259); /* stone-400 */
+  --line: oklch(37.4% 0.01 67.558); /* stone-700 */
+  --field: oklch(55.3% 0.013 58.071); /* stone-500 */
+  --hover: oklch(26.8% 0.007 34.298); /* stone-800 */
+  --danger: oklch(70.4% 0.191 22.216); /* red-400 */
+  --mark: oklch(63.7% 0.237 25.331); /* red-500 */
+  --window-name: rgb(255 255 255 / 57.5%);
+  --window-name-inactive: rgb(255 255 255 / 30%);
+}
+
+/** Header of a Mac window with the name of the product drawn like a system title. */
+.window-header {
+  display: flex;
+  height: var(--window-bar-height);
+  flex-shrink: 0;
+  align-items: center;
+  padding-right: 16px;
+  padding-left: var(--window-name-inset);
+}
+
+.window-name {
+  color: var(--window-name);
+  font: 700 13px/16px -apple-system;
+  letter-spacing: normal;
+  -webkit-font-smoothing: auto;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+:root[data-window="inactive"] .window-name {
+  color: var(--window-name-inactive);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-field: var(--field);
+  --color-hover: var(--hover);
+  --color-danger: var(--danger);
+  --color-mark: var(--mark);
+
+  --container-page: var(--page-width);
+  --container-text: var(--text-width);
+  --container-dialog: var(--dialog-width);
+  --container-dialog-wide: var(--dialog-wide-width);
+  --spacing-gutter: var(--gutter);
+  --spacing-sidebar: var(--sidebar-width);
+  --spacing-bar: var(--bar-height);
+  --spacing-window-bar: var(--window-bar-height);
+  --spacing-window-name: var(--window-name-inset);
+  --spacing-control: var(--control-height);
+  --spacing-touch: var(--touch-height);
+  --radius-control: var(--control-radius);
+  --radius-panel: var(--panel-radius);
+
+  --font-sans: var(--font-main);
+  --font-heading: var(--font-main);
+  --font-weight-medium: 450;
+  --text-xs: 0.8125rem;
+}

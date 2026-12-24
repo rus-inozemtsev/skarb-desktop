@@ -1,4 +1,5 @@
 //! @see https://v2.tauri.app/plugin/global-shortcut/
+//! @see https://v2.tauri.app/plugin/window-state/
 //! @see https://docs.rs/tauri/latest/tauri/enum.RunEvent.html
 //! @see https://docs.rs/tauri/latest/tauri/path/struct.PathResolver.html#method.app_data_dir
 //! @see https://ss64.com/mac/open.html
@@ -25,11 +26,17 @@ use tauri::{AppHandle, DragDropEvent, Emitter, RunEvent, WindowEvent};
 use tauri_plugin_global_shortcut::{
     Builder, Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
 };
+use tauri_plugin_window_state::StateFlags;
 
 use crate::error::AppError;
 
 /// Interval between checks of the activity of the user.
 const IDLE_CHECK_INTERVAL: Duration = Duration::from_secs(5);
+
+/// Properties of the window that the app restores at the start.
+const WINDOW_STATE: StateFlags = StateFlags::SIZE
+    .union(StateFlags::POSITION)
+    .union(StateFlags::MAXIMIZED);
 
 /// Event that tells the window that the vault was locked.
 const LOCKED_EVENT: &str = "locked";
@@ -74,6 +81,11 @@ fn main() {
         .plugin(Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(WINDOW_STATE)
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             commands::get_status,
             commands::is_signed_in,
