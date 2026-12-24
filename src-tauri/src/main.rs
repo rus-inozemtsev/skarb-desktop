@@ -5,6 +5,7 @@
 //! @see https://ss64.com/mac/open.html
 
 mod account;
+mod bridge;
 mod callback;
 mod clipboard;
 mod commands;
@@ -13,14 +14,21 @@ mod crypto;
 mod error;
 mod http;
 mod keychain;
+mod native_host;
+mod peer;
 mod service;
 mod session;
+mod sites;
 mod store;
 mod sync;
 mod updates;
 mod window;
 
-use std::{process::Command, thread, time::Duration};
+use std::{
+    process::{Command, exit},
+    thread,
+    time::Duration,
+};
 
 use tauri::{AppHandle, DragDropEvent, Emitter, RunEvent, WindowEvent};
 use tauri_plugin_global_shortcut::{
@@ -77,6 +85,13 @@ fn watch_activity(app: AppHandle) {
 }
 
 fn main() {
+    if native_host::is_requested() {
+        if let Err(error) = native_host::run() {
+            eprintln!("Failed to answer the browser: {error:?}");
+            exit(1);
+        }
+        return;
+    }
     tauri::Builder::default()
         .plugin(Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
@@ -121,6 +136,10 @@ fn main() {
             store::set_directory(tauri::Manager::path(app).app_data_dir()?);
             watch_activity(app.handle().clone());
             updates::watch(app.handle().clone());
+            bridge::start(app.handle().clone());
+            if let Err(error) = native_host::register() {
+                eprintln!("Failed to register the app in Chrome: {error:?}");
+            }
             let shortcut = get_shortcut();
             let registration =
                 app.global_shortcut()

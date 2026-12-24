@@ -41,7 +41,11 @@
       "icons/icon.ico"
     ],
     "macOS": {
-      "signingIdentity": "-"
+      "signingIdentity": "-",
+      "entitlements": "./Entitlements.plist",
+      "files": {
+        "PlugIns/SkarbExtension.appex": "../../skarb-extension/dist/SkarbExtension.appex"
+      }
     }
   },
   "plugins": {

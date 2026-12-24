@@ -43,6 +43,10 @@ Everything works from the keyboard:
 - A copied password leaves the clipboard after a delay and when the app quits, unless the clipboard has changed.
 - The vault locks after a period without activity and when the app quits.
 
+## Browser extension
+
+[Skarb for Chrome and Safari](https://github.com/rus-inozemtsev/skarb-extension) fills in logins and saves new passwords when the user clicks its icon. The extension for Safari is inside the app: turn it on in Settings → Extensions of Safari. For Chrome the app writes its address to `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/by.plotno.skarb.json` when it starts.
+
 ## Storage
 
 The vault is in `~/Library/Application Support/by.plotno.skarb/vault.json`. Names, addresses, logins, passwords and notes are encrypted. The optional hint of the master password is not: the app needs it before the vault opens. The app rejects a hint that contains a part of the password. The files of the entries are in the folder `files` next to it. Their contents and names are encrypted too. `vault.json` also has the identifier of the account, and the identifiers, sizes and revisions of the entries. Without an account it is the only copy, so include the whole folder in your backups.
@@ -67,6 +71,8 @@ The master password of a vault in an account is changed on the website.
 - The master password never leaves the app. The decrypted passwords stay in the Rust process. The window receives names, addresses and logins, the names of the files, and the password and the notes of one entry while its form is open. It never receives the contents or the paths of files.
 - The app signs in with OAuth and PKCE. The refresh token is in the keychain. It gives access only to encrypted data and to the hint of the master password.
 - A copied password is marked as concealed, so clipboard managers that support [nspasteboard.org](https://nspasteboard.org) do not save it.
+- The app answers the browser extension through a socket in its group container. It accepts only programs with its own signature. The executable that Chrome starts answers only to Google Chrome and to the identifier of the extension.
+- An extension receives the entries of the site that is open, without passwords, and the password of the entry that the user chooses. The app compares the registrable domains itself, see `src-tauri/src/sites.rs`.
 - Without a sign-in the app sends only requests for updates. At launch and every few hours it asks GitHub for the number of the latest version. The requests contain nothing about the vault.
 - An update is installed only when the user asks for it, and only if it is signed with the key of the developer.
 
@@ -100,6 +106,8 @@ cargo clippy --all-targets -- -D warnings && cargo test
 ## Release
 
 The release uses the Developer ID certificate in the login keychain and the variables `APPLE_SIGNING_IDENTITY`, `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_PATH`, `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` from `~/.tauri/skarb-desktop.env`. The last two sign the updates. Installed apps accept only updates with this key, so keep a copy of it.
+
+The app has the extension for Safari inside, so [skarb-extension](https://github.com/rus-inozemtsev/skarb-extension) must be in the folder next to this one.
 
 1. Change `version` in `package.json` and commit it.
 2. Run `bun release:build`. It builds, signs and notarizes the app.

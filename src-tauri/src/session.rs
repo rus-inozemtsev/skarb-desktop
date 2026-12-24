@@ -269,8 +269,19 @@ pub fn lock_if_idle() -> bool {
     is_idle
 }
 
+/// Returns what a function finds in the entries of the open vault, in the order of their names.
+pub fn collect_entries<T>(find: impl Fn(&str, &Entry) -> Option<T>) -> Result<Vec<T>, AppError> {
+    with_vault(|vault| {
+        Ok(vault
+            .entries
+            .iter()
+            .filter_map(|(id, entry)| find(id, entry))
+            .collect())
+    })
+}
+
 /// Runs an action with an entry of the open vault.
-fn with_entry<T>(
+pub fn with_entry<T>(
     id: &str,
     action: impl FnOnce(&Entry) -> Result<T, AppError>,
 ) -> Result<T, AppError> {

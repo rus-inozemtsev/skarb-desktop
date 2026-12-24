@@ -40,6 +40,8 @@ pub enum AppError {
     UnknownScheme,
     /// The service cannot be reached.
     Offline,
+    /// The app does not answer the browser extension, because it is closed.
+    NotRunning,
     /// Any other failure, with its description.
     Failed(String),
 }
@@ -69,6 +71,7 @@ impl AppError {
             Self::WrongPassword => "wrong_password",
             Self::UnknownScheme => "unknown_scheme",
             Self::Offline => "offline",
+            Self::NotRunning => "not_running",
             Self::Failed(_) => "failed",
         }
     }
