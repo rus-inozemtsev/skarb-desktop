@@ -240,7 +240,15 @@
 }
 
 @layer components {
-  /** Button: 36 px, 44 px on a touch screen. It needs one of the kinds below. */
+  .ui-button,
+  .ui-field,
+  .ui-key,
+  .ui-menu-item,
+  .ui-notice {
+    box-sizing: border-box;
+  }
+
+  /** Button. It needs one of the kinds below. */
   .ui-button {
     display: inline-flex;
     height: var(--control-height);
@@ -271,19 +279,11 @@
     color: var(--background);
   }
 
-  .ui-button-primary:hover {
-    background: color-mix(in oklab, var(--foreground) 80%, transparent);
-  }
-
   /** Second button with a border. */
   .ui-button-secondary {
     border-color: var(--field);
     background: var(--surface);
     color: var(--foreground);
-  }
-
-  .ui-button-secondary:hover {
-    background: var(--hover);
   }
 
   /** Third button without a border and a background. */
@@ -293,19 +293,49 @@
     font-weight: 500;
   }
 
-  .ui-button-quiet:hover {
-    background: var(--hover);
-    color: var(--foreground);
-  }
-
   /** Button of a deletion. */
   .ui-button-danger {
     background: var(--danger);
     color: var(--background);
   }
 
-  .ui-button-danger:hover {
-    background: color-mix(in oklab, var(--danger) 80%, transparent);
+  /** Main button of a landing page in the color of the product. */
+  .ui-button-brand {
+    background: var(--brand);
+    color: var(--brand-on);
+  }
+
+  /** Square button with an icon. */
+  .ui-button-icon {
+    width: var(--control-height);
+    padding: 0;
+  }
+
+  @media (hover: hover) {
+    .ui-button-primary:not(:disabled, [aria-disabled="true"]):hover {
+      background: color-mix(in oklab, var(--foreground) 80%, transparent);
+    }
+
+    .ui-button-secondary:not(:disabled, [aria-disabled="true"]):hover {
+      background: var(--hover);
+    }
+
+    .ui-button-quiet:not(:disabled, [aria-disabled="true"]):hover {
+      background: var(--hover);
+      color: var(--foreground);
+    }
+
+    .ui-button-danger:not(:disabled, [aria-disabled="true"]):hover {
+      background: color-mix(in oklab, var(--danger) 80%, transparent);
+    }
+
+    .ui-button-brand:not(:disabled, [aria-disabled="true"]):hover {
+      background: var(--brand-hover);
+    }
+
+    .ui-menu-item:hover {
+      background: var(--hover);
+    }
   }
 
   /** Text field of the same height as a button. */
@@ -323,11 +353,39 @@
     line-height: 1.25rem;
   }
 
+  textarea.ui-field {
+    display: block;
+    height: auto;
+    min-height: 5rem;
+    padding: 0.5rem 0.75rem;
+    resize: vertical;
+  }
+
+  /** Label with a field under it and a text about an error. */
+  .ui-label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+  }
+
+  .ui-error {
+    margin: 0;
+    color: var(--danger);
+  }
+
+  .ui-checkbox {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    margin: 0;
+    accent-color: var(--foreground);
+  }
+
   .ui-field:focus-visible {
     border-color: var(--foreground);
   }
 
-  /** Size of a button and of a field on a page of a website: 40 px. */
+  /** Size of a button and of a field on a page of a website. */
   .ui-page-size {
     height: 2.5rem;
     font-size: 1rem;
@@ -344,6 +402,18 @@
       height: var(--touch-height);
     }
 
+    .ui-button-icon {
+      width: var(--touch-height);
+    }
+
+    textarea.ui-field {
+      height: auto;
+    }
+
+    .ui-menu-item {
+      min-height: var(--touch-height);
+    }
+
     .ui-field {
       font-size: 1rem;
       line-height: 1.5rem;
@@ -351,6 +421,7 @@
   }
 
   .ui-button:focus-visible,
+  .ui-checkbox:focus-visible,
   .ui-field:focus-visible {
     outline: 3px solid color-mix(in oklab, var(--foreground) 30%, transparent);
   }
@@ -433,7 +504,62 @@
     color: var(--background);
   }
 
-  /** Window over the page: the title, the content and the buttons are 24 px apart. */
+  /** Menu over the page. */
+  .ui-menu {
+    box-sizing: border-box;
+    border: 1px solid var(--line);
+    border-radius: var(--panel-radius);
+    padding: 0.375rem;
+    background: var(--window);
+    color: var(--foreground);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    box-shadow:
+      0 10px 15px -3px rgb(0 0 0 / 10%),
+      0 4px 6px -4px rgb(0 0 0 / 10%);
+  }
+
+  .ui-menu-item {
+    display: flex;
+    width: 100%;
+    min-height: 2rem;
+    align-items: center;
+    gap: 0.5rem;
+    border: 0;
+    border-radius: var(--control-radius);
+    padding: 0.375rem 0.75rem;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .ui-menu-item:focus-visible {
+    outline: none;
+    background: var(--hover);
+  }
+
+  /** Message at the bottom of the window with an action. The product sets the position. */
+  .ui-notice {
+    display: flex;
+    width: max-content;
+    max-width: calc(100% - 2rem);
+    align-items: center;
+    gap: 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: var(--panel-radius);
+    padding: 0.375rem 0.375rem 0.375rem 1rem;
+    background: var(--window);
+    color: var(--foreground);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    box-shadow:
+      0 10px 15px -3px rgb(0 0 0 / 10%),
+      0 4px 6px -4px rgb(0 0 0 / 10%);
+  }
+
+  /** Window over the page. */
   .ui-dialog {
     box-sizing: border-box;
     width: calc(100% - 2rem);
@@ -478,10 +604,11 @@
     margin-top: 1.5rem;
   }
 
-  /** Groups of the settings: 32 px apart with a line in the middle. */
+  /** Groups of the settings with a line between them. */
   .ui-settings > * {
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
     gap: 0.75rem;
   }
 
@@ -489,6 +616,14 @@
     margin-top: 1rem;
     border-top: 1px solid var(--line);
     padding-top: 1rem;
+  }
+
+  .ui-settings > * > :not(.ui-button) {
+    max-width: 100%;
+  }
+
+  .ui-settings dl {
+    width: 100%;
   }
 
   .ui-settings h3 {
