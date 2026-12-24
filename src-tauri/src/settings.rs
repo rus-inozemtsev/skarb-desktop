@@ -3,7 +3,11 @@
 //! @see https://v2.tauri.app/plugin/global-shortcut/
 //! @see https://v2.tauri.app/plugin/autostart/
 
-use std::sync::{Mutex, PoisonError};
+use std::{
+    env,
+    path::Path,
+    sync::{Mutex, PoisonError},
+};
 
 use serde::Serialize;
 use tauri::AppHandle;
@@ -89,10 +93,19 @@ fn register(app: &AppHandle, shortcut: Shortcut) -> Result<(), Error> {
         })
 }
 
-/// Updates the path of the app in the item of the launch at login, if it is on.
+/// Checks that the app runs from a disk image or from the temporary folder of macOS.
+fn is_temporary(path: &Path) -> bool {
+    path.starts_with("/Volumes")
+        || path
+            .components()
+            .any(|part| part.as_os_str() == "AppTranslocation")
+}
+
+/// Updates the path of the app in the item of the launch at login, if it is on and the path is permanent.
 fn refresh_launch_at_login(app: &AppHandle) {
     let launcher = app.autolaunch();
-    if launcher.is_enabled().unwrap_or(false)
+    if env::current_exe().is_ok_and(|path| !is_temporary(&path))
+        && launcher.is_enabled().unwrap_or(false)
         && let Err(error) = launcher.enable()
     {
         eprintln!("Failed to update the launch at login: {error}");
@@ -185,6 +198,16 @@ mod tests {
         assert!(parse("Super+KeyC").is_none());
         assert!(parse("Control+Alt+Escape").is_none());
         assert!(parse("Control+Alt").is_none());
+    }
+
+    #[test]
+    fn recognizes_temporary_paths() {
+        let is_temporary = |path: &str| is_temporary(Path::new(path));
+        assert!(is_temporary("/Volumes/Skarb/Skarb.app"));
+        assert!(is_temporary(
+            "/private/var/folders/a/AppTranslocation/b/Skarb.app"
+        ));
+        assert!(!is_temporary("/Applications/Skarb.app"));
     }
 
     #[test]
