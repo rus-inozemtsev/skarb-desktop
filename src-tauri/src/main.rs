@@ -156,6 +156,7 @@ fn main() {
                 eprintln!("Failed to register the app in Chrome: {error:?}");
             }
             settings::start(app.handle())?;
+            window::create(app.handle())?;
             let is_restarted = store::take_restart();
             if !is_restarted && env::args().any(|argument| argument == LOGIN_ARGUMENT) {
                 return Ok(());

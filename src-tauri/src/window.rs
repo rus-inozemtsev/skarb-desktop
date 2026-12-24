@@ -1,4 +1,5 @@
 //! @see https://docs.rs/tauri/latest/tauri/webview/struct.WebviewWindow.html
+//! @see https://docs.rs/tauri/latest/tauri/webview/struct.WebviewWindowBuilder.html#method.from_config
 //! @see https://docs.rs/tauri/latest/tauri/enum.DragDropEvent.html
 
 use std::{
@@ -8,7 +9,7 @@ use std::{
 };
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Window};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindowBuilder, Window};
 
 /// Label of the only window.
 pub const LABEL: &str = "main";
@@ -40,6 +41,16 @@ pub fn drop_files(window: &Window, paths: &[PathBuf], position: PhysicalPosition
 /// Returns the paths of the dropped files and forgets them.
 pub fn take_dropped() -> Vec<PathBuf> {
     mem::take(&mut *DROPPED.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+/// Creates the hidden window from the settings of the app.
+///
+/// Call it when the data that the commands of the window read is ready.
+pub fn create(app: &AppHandle) -> tauri::Result<()> {
+    for config in &app.config().app.windows {
+        WebviewWindowBuilder::from_config(app, config)?.build()?;
+    }
+    Ok(())
 }
 
 /// Shows the window and moves the focus to it.

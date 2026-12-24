@@ -12,6 +12,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Skarb",
         "width": 440,
         "height": 640,
