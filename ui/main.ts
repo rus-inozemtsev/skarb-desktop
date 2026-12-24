@@ -214,6 +214,7 @@ const lengthButtons = LENGTHS.map((length, index) => {
   const button = document.createElement("button");
   button.type = "button";
   button.tabIndex = 0;
+  button.className = "ui-button ui-button-secondary";
   button.textContent = String(length);
   button.title = `⌥${index + 1}`;
   button.addEventListener("click", () => generate(length));
@@ -673,7 +674,7 @@ function renderLengths() {
   for (const [index, button] of lengthButtons.entries()) {
     const isChosen = LENGTHS[index] === chosen;
     button.ariaPressed = String(isChosen);
-    button.className = `ui-button ${isChosen ? "ui-button-primary" : "ui-button-secondary"}`;
+    button.classList.toggle("ui-selected", isChosen);
   }
 }
 

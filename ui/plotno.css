@@ -338,6 +338,14 @@
     }
   }
 
+  /** Chosen value, tab or tool. It goes together with a class of a button. */
+  .ui-selected,
+  .ui-button.ui-selected:not(:disabled):hover {
+    border-color: var(--field);
+    background: var(--selected, var(--hover));
+    color: var(--foreground);
+  }
+
   /** Text field of the same height as a button. */
   .ui-field {
     width: 100%;
