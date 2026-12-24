@@ -471,7 +471,7 @@ textarea:focus {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   margin: 0 -16px;
   padding: 1px 16px;
   overflow-y: auto;
@@ -650,11 +650,15 @@ textarea {
 
 /* Settings and shortcuts */
 
+#settings .scroll {
+  gap: 32px;
+}
+
 .card {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   align-items: flex-start;
   padding: 16px;
   border: 1px solid var(--line);
@@ -663,7 +667,7 @@ textarea {
 }
 
 .card .primary {
-  margin-top: 8px;
+  margin-top: 4px;
 }
 
 .sync-title {
@@ -676,6 +680,7 @@ textarea {
 
 .card dl {
   align-self: stretch;
+  margin: -7px 0;
 }
 
 .card dl div {
