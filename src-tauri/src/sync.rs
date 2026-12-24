@@ -240,6 +240,34 @@ fn download_contents(vault: &Vault) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Sends changes to the account one after another.
+///
+/// - sends the deletions first, because they free the space of the account
+/// - continues after a change that the account rejected
+/// - stops if there is no connection or the session has ended
+/// - returns the accepted changes with their revisions, and the first error
+fn send_all(
+    mut pushes: Vec<Push>,
+    send: impl Fn(&Push) -> Result<Option<u32>, AppError>,
+) -> (Vec<(Push, u32)>, Result<(), AppError>) {
+    pushes.sort_by_key(|push| !matches!(push, Push::Delete { .. } | Push::DeleteFile { .. }));
+    let mut accepted = Vec::new();
+    let mut result = Ok(());
+    for push in pushes {
+        match send(&push) {
+            Ok(revision) => accepted.extend(revision.map(|revision| (push, revision))),
+            Err(error) => {
+                let is_final = matches!(error, AppError::Offline | AppError::SignedOut);
+                result = result.and(Err(error));
+                if is_final {
+                    break;
+                }
+            }
+        }
+    }
+    (accepted, result)
+}
+
 /// Exchanges the entries and the files of a linked vault with the account.
 ///
 /// - loads the entries and the files and adds them to the vault
@@ -258,16 +286,12 @@ fn exchange(vault: &Vault) -> Result<(), AppError> {
         store::clean_contents(&open.store)?;
         Ok(pushes)
     })?;
-    let mut accepted = Vec::new();
-    let result = pushes.iter().try_for_each(|push| {
-        accepted.extend(send(push)?.map(|revision| (push, revision)));
-        Ok(())
-    });
+    let (accepted, result) = send_all(pushes, send);
     if !accepted.is_empty() {
         with_same_vault(vault, |open| {
             let mut store = open.store.clone();
             for (push, revision) in accepted {
-                accept(&mut store, push, revision);
+                accept(&mut store, &push, revision);
             }
             open.commit(store)
         })?;
@@ -608,6 +632,70 @@ mod tests {
         }
         assert!(store.files.iter().all(|file| !file.is_new));
         assert!(store.deleted_files.is_empty());
+    }
+
+    /// Creates the changes for the tests of the order in which they are sent.
+    fn sample_pushes() -> Vec<Push> {
+        vec![
+            Push::Save {
+                id: "item".into(),
+                data: String::new(),
+                revision: 1,
+            },
+            Push::SaveFile {
+                id: "large".into(),
+                item_id: "item".into(),
+                info: String::new(),
+            },
+            Push::SaveFile {
+                id: "small".into(),
+                item_id: "item".into(),
+                info: String::new(),
+            },
+            Push::Delete {
+                id: "old-item".into(),
+                revision: 1,
+            },
+            Push::DeleteFile {
+                id: "old-file".into(),
+            },
+        ]
+    }
+
+    /// Identifiers of the accepted changes in the order in which they were sent.
+    fn accepted_ids(accepted: &[(Push, u32)]) -> Vec<&str> {
+        accepted
+            .iter()
+            .map(|(push, _)| match push {
+                Push::Save { id, .. }
+                | Push::Delete { id, .. }
+                | Push::SaveFile { id, .. }
+                | Push::DeleteFile { id } => id.as_str(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn frees_space_before_the_upload_and_continues_after_a_rejection() {
+        let (accepted, result) = send_all(sample_pushes(), |push| match push {
+            Push::SaveFile { id, .. } if id == "large" => Err(AppError::StorageFull),
+            _ => Ok(Some(1)),
+        });
+        assert_eq!(
+            accepted_ids(&accepted),
+            ["old-item", "old-file", "item", "small"]
+        );
+        assert!(matches!(result, Err(AppError::StorageFull)));
+    }
+
+    #[test]
+    fn stops_without_a_connection() {
+        let (accepted, result) = send_all(sample_pushes(), |push| match push {
+            Push::Save { .. } => Err(AppError::Offline),
+            _ => Ok(Some(1)),
+        });
+        assert_eq!(accepted_ids(&accepted), ["old-item", "old-file"]);
+        assert!(matches!(result, Err(AppError::Offline)));
     }
 
     /// Names and contents of the files of an entry.
