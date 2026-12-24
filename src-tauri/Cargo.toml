@@ -2,7 +2,7 @@
 name = "skarb"
 version = "0.6.3"
 description = "Password manager that encrypts entries on this computer"
-license = "LicenseRef-PolyForm-Strict-1.0.0"
+license = "LicenseRef-PolyForm-Strict-1.0.0-with-additional-permissions"
 edition = "2024"
 
 [[bin]]

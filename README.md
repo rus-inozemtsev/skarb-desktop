@@ -120,4 +120,4 @@ The app has the extension for Safari inside, so [skarb-extension](https://github
 
 ## License
 
-[PolyForm Strict License 1.0.0](LICENSE).
+[PolyForm Strict License 1.0.0](LICENSE) with [additional permissions](ADDITIONAL-PERMISSIONS.md).
