@@ -214,7 +214,7 @@ const lengthButtons = LENGTHS.map((length, index) => {
   const button = document.createElement("button");
   button.type = "button";
   button.tabIndex = 0;
-  button.className = "ui-button ui-button-secondary";
+  button.className = "ui-button ui-button-quiet";
   button.textContent = String(length);
   button.title = `⌥${index + 1}`;
   button.addEventListener("click", () => generate(length));
