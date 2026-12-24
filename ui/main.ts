@@ -194,13 +194,25 @@ const ENTRY_FIELDS = {
 /**
  * Shows a short text at the bottom of the window.
  *
+ * - puts an error of a separate form above the button of the form
  * - keeps an error and the text of a running action until the next text
  * - hides the text of a finished action after a delay
  */
 function setStatus(text: string, kind: "done" | "error" | "running" = "done") {
   const status = find("status");
+  const button = document.querySelector(
+    "main.screen:not([hidden]) form .primary",
+  );
+  if (kind === "error" && button) {
+    button.before(status);
+  } else if (status.parentElement !== document.body) {
+    document.body.append(status);
+  }
   status.textContent = text;
   status.classList.toggle("error", kind === "error");
+  if (status.parentElement !== document.body) {
+    button?.scrollIntoView({ block: "nearest" });
+  }
   clearTimeout(statusTimer);
   if (text && kind === "done") {
     statusTimer = setTimeout(() => setStatus(""), STATUS_DURATION);

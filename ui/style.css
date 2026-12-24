@@ -761,6 +761,17 @@ dl kbd {
   color: var(--on-accent);
 }
 
+form #status.error {
+  position: static;
+  width: auto;
+  max-width: none;
+  padding: 0;
+  background: none;
+  color: var(--danger);
+  text-align: left;
+  transform: none;
+}
+
 /* Keeps the message above the buttons at the bottom of the screen. */
 body:has(main:not([hidden]) footer:not([hidden])) #status {
   bottom: 72px;
