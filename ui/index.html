@@ -519,14 +519,38 @@
       </header>
       <div class="scroll">
         <section class="card">
-          <h2>Sync</h2>
-          <p id="settings-text"></p>
-          <button
-            tabindex="0"
-            id="account"
-            type="button"
-            class="primary"
-          ></button>
+          <div class="sync-title">
+            <h2>Sync</h2>
+            <span id="sync-state" role="status" class="muted"></span>
+          </div>
+          <p id="sync-off">The data is only on this Mac</p>
+          <dl id="sync-details">
+            <div>
+              <dt>Account</dt>
+              <dd>
+                <span id="sync-name"></span>
+                <span id="sync-email"></span>
+              </dd>
+            </div>
+            <div>
+              <dt>Server</dt>
+              <dd id="sync-server"></dd>
+            </div>
+            <div>
+              <dt>Last sync</dt>
+              <dd id="sync-time"></dd>
+            </div>
+          </dl>
+          <p id="sync-error" role="alert" class="danger"></p>
+          <div class="sync-actions">
+            <button
+              tabindex="0"
+              id="sync-now"
+              type="button"
+              class="secondary"
+            ></button>
+            <button tabindex="0" id="account" type="button"></button>
+          </div>
         </section>
         <section class="card rows">
           <button tabindex="0" id="change-password" type="button">

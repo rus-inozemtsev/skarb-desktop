@@ -8,6 +8,7 @@ use crate::{
     account,
     crypto::{self, Key, Vault},
     error::AppError,
+    profile,
     service::{self, EncryptedFile, EncryptedItem},
     session::{self, OpenVault, encrypt_new, encrypt_new_file, mark_conflict},
     store::{self, LocalFile, LocalItem, Store},
@@ -245,6 +246,7 @@ fn download_contents(vault: &Vault) -> Result<(), AppError> {
 /// - sends the changes of this computer
 /// - records the accepted changes, even if a later one fails
 /// - downloads the contents of the files
+/// - remembers the time
 fn exchange(vault: &Vault) -> Result<(), AppError> {
     let remote = service::load_items()?;
     let remote_files = service::load_files()?;
@@ -270,7 +272,8 @@ fn exchange(vault: &Vault) -> Result<(), AppError> {
             open.commit(store)
         })?;
     }
-    result.and(download_contents(vault))
+    result.and(download_contents(vault))?;
+    profile::mark_synced()
 }
 
 /// Checks that the vault of this computer can belong to a user.
@@ -283,6 +286,7 @@ fn check_owner(store: &Store, user: &str) -> Result<(), AppError> {
 
 /// Synchronizes the open vault with the account.
 ///
+/// - updates the name and the email of the user
 /// - creates the vault in an account that has none
 /// - keeps the vault on this computer if it was deleted from the account, and signs the user out
 /// - asks for the master password of the account if the vaults differ
@@ -291,6 +295,7 @@ pub fn sync() -> Result<(), AppError> {
     let _exchange = EXCHANGE.lock().unwrap_or_else(PoisonError::into_inner);
     let local = session::with_vault(|open| Ok(open.store.clone()))?;
     let user = account::user_id()?;
+    profile::update()?;
     check_owner(&local, &user)?;
     match service::load_vault()? {
         Some(vault) if vault.has_same_key(&local.vault) => {}
@@ -797,6 +802,7 @@ mod tests {
         // Without an account.
         use_computer("a");
         account::sign_out().unwrap();
+        assert_eq!(store::load_profile().unwrap(), None);
         assert!(session::create("short", "").is_err());
         session::create(PASSWORD, "").unwrap();
         assert!(matches!(
@@ -838,6 +844,9 @@ mod tests {
         sign_in();
         sync().unwrap();
         assert!(session::summarize().unwrap().is_linked);
+        let profile = store::load_profile().unwrap().unwrap();
+        assert!(profile.user.name.is_some() && profile.user.email.is_some());
+        assert!(profile.synced_at.is_some());
         use_computer("b");
         download().unwrap();
         unlock(OTHER_PASSWORD).unwrap();

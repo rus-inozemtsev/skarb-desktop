@@ -58,6 +58,15 @@ interface Summary {
   is_linked: boolean;
 }
 
+/** State of the synchronization for the settings. */
+interface SyncInfo {
+  is_signed_in: boolean;
+  server: string;
+  name: string | null;
+  email: string | null;
+  synced_at: number | null;
+}
+
 /** Entry or file that will be deleted when the time to undo it ends. */
 interface Deletion {
   command: "delete_entry" | "delete_file";
@@ -128,12 +137,30 @@ const ERRORS: Record<string, string> = {
 const SYNC_LABELS: Record<string, string> = {
   signed_out: "Sign in to sync",
   vault_deleted: "Sign in to sync",
-  offline: "Offline",
+  offline: "No connection",
   join_needed: "Finish syncing",
   other_account: "Another account",
   too_many_items: "Account is full",
   storage_full: "Storage is full",
 };
+
+/** Reasons of the errors of the synchronization that differ from the usual texts. */
+const SYNC_ERRORS: Record<string, string> = {
+  offline: "The server is not available. Check the internet connection.",
+  join_needed:
+    "The account has another vault or master password. Enter it to join the vaults.",
+  unknown_scheme: "The vault needs a newer version of Skarb. Update the app.",
+};
+
+/** Reason of an unexpected error of the synchronization. */
+const SYNC_FAILURE =
+  "The server answered with an error. Your changes are safe on this Mac.";
+
+/** Format of the time of the latest synchronization. */
+const CLOCK = new Intl.DateTimeFormat("en-GB", { timeStyle: "short" });
+
+/** Format of the date of the latest synchronization. */
+const DAY = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" });
 
 let entries: Entry[] = [];
 let selectedId: string | null = null;
@@ -403,13 +430,73 @@ async function attempt(action: () => Promise<void>) {
 /** Shows the state of the synchronization. */
 function showSyncState(code: string) {
   syncCode = code;
-  const label = code
-    ? (SYNC_LABELS[code] ?? "Sync failed")
-    : isSyncing
-      ? "Syncing…"
+  const label = isSyncing
+    ? "Syncing…"
+    : code
+      ? (SYNC_LABELS[code] ?? "Could not sync")
       : "Synced";
   find("sync").textContent = label;
   menuButton.classList.toggle("attention", ATTENTION.includes(code));
+  if (screen === "settings") {
+    void attempt(showSyncInfo);
+  }
+}
+
+/** Describes a time, with a word instead of the date for the current day. */
+function describeTime(time: number): string {
+  const date = new Date(time);
+  const clock = CLOCK.format(date);
+  return date.toDateString() === new Date().toDateString()
+    ? `Today, ${clock}`
+    : `${DAY.format(date)}, ${clock}`;
+}
+
+/**
+ * Shows the account, the server and the result of the latest synchronization in the settings.
+ *
+ * - without an account shows only the button that signs in
+ * - shows the reason of an error and keeps the time of the latest success
+ */
+async function showSyncInfo() {
+  const info = await invoke<SyncInfo>("get_sync_info");
+  const isOn = info.is_signed_in;
+  const code = isOn && !isSyncing ? syncCode : "";
+  const isOffline = code === "offline";
+  const syncButton = find<HTMLButtonElement>("sync-now");
+  const accountButton = find("account");
+  find("sync-off").hidden = isOn;
+  find("sync-details").hidden = !isOn;
+  syncButton.hidden = !isOn;
+  find("sync-state").textContent = !isOn
+    ? ""
+    : isSyncing
+      ? "Syncing…"
+      : isOffline
+        ? "No connection"
+        : code
+          ? "Could not sync"
+          : info.synced_at
+            ? "Synced"
+            : "";
+  find("sync-name").textContent = info.name;
+  find("sync-email").textContent = info.email ?? (info.name ? "" : "Not yet");
+  find("sync-email").classList.toggle("muted", Boolean(info.name));
+  find("sync-server").textContent = info.server;
+  find("sync-time").textContent = info.synced_at
+    ? describeTime(info.synced_at)
+    : "Not yet";
+  find("sync-error").textContent = code
+    ? (SYNC_ERRORS[code] ?? ERRORS[code] ?? SYNC_FAILURE)
+    : "";
+  syncButton.setAttribute("aria-disabled", String(isSyncing));
+  syncButton.textContent =
+    code === "join_needed"
+      ? "Enter the master password"
+      : code
+        ? "Try again"
+        : "Sync now";
+  accountButton.className = isOn ? "quiet" : "primary";
+  accountButton.innerHTML = `${isOn ? "Sign out" : "Sign in"} <kbd>⇧⌘L</kbd>`;
 }
 
 /**
@@ -424,6 +511,7 @@ async function sync() {
     return;
   }
   isSyncing = true;
+  showSyncState(syncCode);
   let code: string;
   do {
     isSyncNeeded = false;
@@ -488,7 +576,9 @@ async function toggleAccount() {
   if (await invoke<boolean>("is_signed_in")) {
     await signOut();
     showSyncState("signed_out");
-    showList();
+    if (screen !== "settings") {
+      showList();
+    }
   } else {
     await signIn();
   }
@@ -501,9 +591,8 @@ async function resolveSync() {
   } else if (syncCode === "join_needed") {
     showJoin();
   } else {
-    showSyncState("");
     await sync();
-    if (syncCode) {
+    if (syncCode && screen !== "settings") {
       showError(syncCode);
     }
   }
@@ -1025,14 +1114,10 @@ function moveSelection(step: number) {
 
 /** Opens the screen with the account and the vault. */
 async function showSettings() {
-  const isSignedIn = await invoke<boolean>("is_signed_in");
+  await showSyncInfo();
   setStatus("");
-  find("settings-text").textContent = isSignedIn
-    ? "The vault is on this Mac and syncs with your account."
-    : "The vault is on this Mac. Sign in to sync it with the website and other computers.";
-  find("account").innerHTML =
-    `${isSignedIn ? "Sign out" : "Sign in"} <kbd>⇧⌘L</kbd>`;
-  show("settings", find("account"));
+  const syncButton = find("sync-now");
+  show("settings", syncButton.hidden ? find("account") : syncButton);
 }
 
 /** Opens the form with a new master password, or the website if the vault is in an account. */
@@ -1421,6 +1506,7 @@ onClick("delete", () => withSelected(deleteEntry));
 onClick("file-save", () => withFile(saveFile));
 onClick("file-delete", () => withFile(deleteFile));
 onClick("account", toggleAccount);
+onClick("sync-now", () => resolveSync());
 onClick("change-password", changePassword);
 onClick("website", () => invoke("open_website"));
 onClick("reveal", FORM_KEYS.KeyV);

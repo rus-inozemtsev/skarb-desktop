@@ -20,7 +20,7 @@ use crate::{
     config::{AUTH_URL, CLIENT_ID, SKARB_URL},
     error::AppError,
     http::{CLIENT, convert_error},
-    keychain,
+    keychain, store,
 };
 
 /// Permissions that the app requests.
@@ -94,7 +94,7 @@ fn accept_tokens(access: &mut Option<AccessToken>, tokens: Tokens) -> Result<Str
 ///
 /// - returns the current token until the time of its replacement
 /// - otherwise exchanges the refresh token for new tokens
-/// - forgets the refresh token if the auth service rejects it
+/// - forgets the refresh token and the profile of the user if the auth service rejects the token
 pub fn access_token() -> Result<String, AppError> {
     let mut access = lock_access();
     if let Some(token) = access.as_ref()
@@ -110,6 +110,7 @@ pub fn access_token() -> Result<String, AppError> {
     if matches!(result, Err(AppError::SignedOut)) {
         *access = None;
         keychain::clear()?;
+        store::delete_profile()?;
     }
     accept_tokens(&mut access, result?)
 }
@@ -151,6 +152,7 @@ pub fn expire_access_token() {
 /// - opens the authorization page with the given function
 /// - waits for the browser to return with a code
 /// - exchanges the code for tokens and saves them
+/// - forgets the profile of the previous user
 pub fn sign_in(open: impl Fn(&str) -> Result<(), AppError>) -> Result<(), AppError> {
     let attempt = ATTEMPT.fetch_add(1, Ordering::SeqCst) + 1;
     let callback = Callback::listen()?;
@@ -182,18 +184,19 @@ pub fn sign_in(open: impl Fn(&str) -> Result<(), AppError>) -> Result<(), AppErr
         ("code_verifier", &verifier),
     ])?;
     accept_tokens(&mut access, tokens)?;
-    Ok(())
+    store::delete_profile()
 }
 
 /// Signs the user out.
 ///
-/// - deletes the tokens from this computer
+/// - deletes the tokens and the profile of the user from this computer
 /// - revokes the refresh token in the auth service
 pub fn sign_out() -> Result<(), AppError> {
     let mut access = lock_access();
     let refresh_token = keychain::load()?;
     *access = None;
     keychain::clear()?;
+    store::delete_profile()?;
     if let Some(token) = refresh_token {
         CLIENT
             .post(format!("{AUTH_URL}/oauth2/revoke"))

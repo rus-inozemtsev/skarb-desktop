@@ -53,7 +53,7 @@ The app offers to move itself to Applications when it runs from the disk image. 
 
 ## Storage
 
-The vault is in `~/Library/Application Support/by.plotno.skarb/vault.json`. Names, addresses, logins, passwords and notes are encrypted. The optional hint of the master password is not: the app needs it before the vault opens. The app rejects a hint that contains a part of the password. The files of the entries are in the folder `files` next to it. Their contents and names are encrypted too. `vault.json` also has the identifier of the account, and the identifiers, sizes and revisions of the entries. Without an account it is the only copy, so include the whole folder in your backups.
+The vault is in `~/Library/Application Support/by.plotno.skarb/vault.json`. Names, addresses, logins, passwords and notes are encrypted. The optional hint of the master password is not: the app needs it before the vault opens. The app rejects a hint that contains a part of the password. The files of the entries are in the folder `files` next to it. Their contents and names are encrypted too. `vault.json` also has the identifier of the account, and the identifiers, sizes and revisions of the entries. After a sign-in `profile.json` has the name and the email of the user and the time of the last synchronization. The app deletes it when the user signs out. Without an account `vault.json` is the only copy, so include the whole folder in your backups.
 
 ## Synchronization
 

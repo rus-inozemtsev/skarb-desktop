@@ -14,6 +14,7 @@ use crate::{
     crypto::Entry,
     error::AppError,
     open_url,
+    profile::{self, SyncInfo},
     session::{self, EntryDetails, EntryVersion, FileSummary, MAX_FILE_SIZE, Summary},
     store,
     sync::{self, HintSource},
@@ -44,6 +45,12 @@ pub fn get_status() -> Result<Status> {
     } else {
         Ok(Status::New)
     }
+}
+
+/// Returns the state of the synchronization for the settings.
+#[tauri::command(async)]
+pub fn get_sync_info() -> Result<SyncInfo> {
+    profile::describe()
 }
 
 /// Checks that the user is signed in.

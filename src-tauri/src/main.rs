@@ -17,6 +17,7 @@ mod installer;
 mod keychain;
 mod native_host;
 mod peer;
+mod profile;
 mod service;
 mod session;
 mod sites;
@@ -107,6 +108,7 @@ fn main() {
         )
         .invoke_handler(tauri::generate_handler![
             commands::get_status,
+            commands::get_sync_info,
             commands::is_signed_in,
             commands::sign_in,
             commands::sign_out,

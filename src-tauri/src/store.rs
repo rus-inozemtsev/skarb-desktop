@@ -12,13 +12,16 @@ use std::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{crypto::Vault, error::AppError};
+use crate::{crypto::Vault, error::AppError, profile::Profile};
 
 /// Version of the file format.
 const FORMAT: u32 = 2;
 
 /// Name of the file with the vault.
 const FILE: &str = "vault.json";
+
+/// Name of the file with the name and the email of the signed-in user.
+const PROFILE_FILE: &str = "profile.json";
 
 /// Name of the copy that keeps damaged entries when the key of the vault changes.
 const BACKUP_FILE: &str = "vault.backup.json";
@@ -193,6 +196,28 @@ pub fn save(store: &Store) -> Result<(), AppError> {
     write_file(&path(FILE)?, &bytes)
 }
 
+/// Reads the profile of the signed-in user, or returns nothing if there is none.
+pub fn load_profile() -> Result<Option<Profile>, AppError> {
+    match fs::read(path(PROFILE_FILE)?) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(AppError::other),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(AppError::other(error)),
+    }
+}
+
+/// Writes the profile of the signed-in user.
+pub fn save_profile(profile: &Profile) -> Result<(), AppError> {
+    let bytes = serde_json::to_vec(profile).map_err(AppError::other)?;
+    write_file(&path(PROFILE_FILE)?, &bytes)
+}
+
+/// Deletes the profile of the user.
+pub fn delete_profile() -> Result<(), AppError> {
+    ignore_missing(fs::remove_file(path(PROFILE_FILE)?))
+}
+
 /// Returns the path of the encrypted contents of a file.
 fn contents_path(id: &str) -> Result<PathBuf, AppError> {
     let id = Uuid::parse_str(id).map_err(AppError::other)?;
@@ -268,8 +293,9 @@ pub fn back_up(store: &Store) -> Result<(), AppError> {
     copy()
 }
 
-/// Deletes the vault, its files and their copies from this computer.
+/// Deletes the vault, its files, their copies and the profile of the user from this computer.
 pub fn delete() -> Result<(), AppError> {
+    delete_profile()?;
     ignore_missing(fs::remove_file(path(FILE)?))?;
     ignore_missing(fs::remove_dir_all(path(FILES_DIRECTORY)?))?;
     ignore_missing(fs::remove_file(path(BACKUP_FILE)?))?;

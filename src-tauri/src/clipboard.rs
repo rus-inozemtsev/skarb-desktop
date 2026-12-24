@@ -7,6 +7,7 @@ use std::{
     time::Duration,
 };
 
+use objc2::rc::Retained;
 use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
 use objc2_foundation::{NSString, ns_string};
 
@@ -21,9 +22,18 @@ const NO_SECRET: isize = -1;
 /// Number of the clipboard change that put a secret there.
 static SECRET: AtomicIsize = AtomicIsize::new(NO_SECRET);
 
+/// Returns the clipboard of the user, or a separate clipboard in the tests.
+fn pasteboard() -> Retained<NSPasteboard> {
+    if cfg!(test) {
+        NSPasteboard::pasteboardWithName(ns_string!("by.plotno.skarb.test"))
+    } else {
+        NSPasteboard::generalPasteboard()
+    }
+}
+
 /// Replaces the text of the clipboard and returns the number of the change.
 fn write(text: &str, is_secret: bool) -> Result<isize, AppError> {
-    let pasteboard = NSPasteboard::generalPasteboard();
+    let pasteboard = pasteboard();
     pasteboard.clearContents();
     let kind = unsafe { NSPasteboardTypeString };
     if !pasteboard.setString_forType(&NSString::from_str(text), kind) {
@@ -59,7 +69,7 @@ pub fn copy_secret(text: &str) -> Result<(), AppError> {
 /// Removes the copied secret if it is still in the clipboard.
 pub fn clear_secret() {
     let change = SECRET.swap(NO_SECRET, Ordering::SeqCst);
-    let pasteboard = NSPasteboard::generalPasteboard();
+    let pasteboard = pasteboard();
     if change != NO_SECRET && pasteboard.changeCount() == change {
         pasteboard.clearContents();
     }
@@ -69,7 +79,7 @@ pub fn clear_secret() {
 #[cfg(test)]
 pub fn read_text() -> Option<String> {
     let kind = unsafe { NSPasteboardTypeString };
-    NSPasteboard::generalPasteboard()
+    pasteboard()
         .stringForType(kind)
         .map(|text| text.to_string())
 }
