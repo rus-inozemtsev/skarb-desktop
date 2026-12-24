@@ -287,8 +287,8 @@ form {
   flex: 1;
   flex-direction: column;
   gap: 16px;
-  margin: 0 -16px;
-  padding: 1px 16px;
+  margin: -4px -16px;
+  padding: 4px 16px;
   overflow-y: auto;
 }
 
@@ -395,9 +395,7 @@ form {
 }
 
 [aria-selected="true"] .tile {
-  border-color: var(--brand);
-  background: var(--brand);
-  color: var(--brand-on);
+  border-color: var(--field);
 }
 
 .count {
@@ -412,7 +410,7 @@ form {
 
 .list li.target,
 #files.target {
-  outline: 2px dashed var(--mark);
+  outline: 2px dashed var(--foreground);
   outline-offset: -2px;
 }
 
@@ -454,6 +452,10 @@ form {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.actions.quiet {
+  margin-left: -12px;
 }
 
 #sync-details div {
