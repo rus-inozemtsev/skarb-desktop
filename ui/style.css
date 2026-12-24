@@ -1,13 +1,19 @@
 /**
  * @see https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_flexible_box_layout
+ * @see https://developer.mozilla.org/en-US/docs/Web/CSS/user-select
+ * @see https://fontsource.org/fonts/manrope/install
  */
+@import "@fontsource-variable/manrope/index.css";
+
 :root {
   --background: #fff7ed;
+  --surface: #ffffff;
   --foreground: #0a0a0a;
   --muted: #525252;
   --line: #fed7aa;
   --hover: #ffedd5;
-  --danger: #b91c1c;
+  --accent: #b3261e;
+  --control: 40px;
 }
 
 * {
@@ -25,60 +31,169 @@ body {
   margin: 0;
   background: var(--background);
   color: var(--foreground);
-  font: 15px/1.45 system-ui;
+  font:
+    500 14px/20px "Manrope Variable",
+    system-ui;
   cursor: default;
+  -webkit-user-select: none;
   user-select: none;
 }
+
+h1,
+h2,
+p,
+dl,
+dd {
+  margin: 0;
+}
+
+h1 {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 24px;
+}
+
+h2 {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* Screens */
 
 main {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
   min-height: 0;
   padding: 16px;
 }
 
-.screen {
+.screen,
+.center {
+  display: flex;
+  gap: 8px;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
+  overflow-y: auto;
   text-align: center;
 }
 
-h1,
-p {
-  margin: 0;
-}
-
-h1 {
-  font-size: 20px;
-}
-
-form {
-  display: flex;
+.center {
+  flex: 1;
   flex-direction: column;
-  gap: 10px;
-  width: 100%;
-  max-width: 280px;
-  margin-top: 12px;
 }
 
-input,
-textarea {
-  width: 100%;
-  padding: 9px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  outline: none;
-  background: #fff;
-  color: inherit;
-  font: inherit;
+.screen > p,
+.center > p {
+  max-width: 320px;
 }
 
-input:focus,
-textarea:focus {
-  border-color: var(--foreground);
+.screen > img,
+.center > img {
+  flex: none;
+  margin-bottom: 8px;
 }
+
+.screen > .brand {
+  margin-bottom: 8px;
+}
+
+.screen > form,
+.screen > .primary,
+.center > button {
+  margin-top: 16px;
+}
+
+.screen > .link {
+  margin-top: 8px;
+}
+
+.scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0 -16px -16px;
+  padding: 0 16px 16px;
+  overflow-y: auto;
+}
+
+header {
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+}
+
+header h1 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+footer {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+}
+
+footer .primary {
+  flex: 1;
+  white-space: nowrap;
+}
+
+footer .icon-button {
+  width: 36px;
+}
+
+footer .icon-button + .icon-button {
+  margin-left: -4px;
+}
+
+/* Aligns the icons at the edges, and not their buttons, with the contents. */
+header > .icon-button:first-child {
+  margin-left: -10px;
+}
+
+#menu-button {
+  margin-right: -10px;
+}
+
+footer .icon-button:last-child {
+  margin-right: -8px;
+}
+
+.brand {
+  font-weight: 700;
+}
+
+.brand .muted {
+  font-weight: 500;
+}
+
+.about {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  margin-top: auto;
+  font-size: 13px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 13px;
+}
+
+/* Controls */
 
 button {
   border: 0;
@@ -87,7 +202,11 @@ button {
   font: inherit;
 }
 
-button:focus-visible {
+.scroll:focus-visible {
+  outline: none;
+}
+
+:is(button, [type="checkbox"]):focus-visible {
   outline: 2px solid var(--foreground);
   outline-offset: 2px;
 }
@@ -96,16 +215,42 @@ button:disabled {
   opacity: 0.5;
 }
 
+.primary,
+.secondary {
+  flex: none;
+  min-height: var(--control);
+  padding: 8px 16px;
+  border-radius: 10px;
+  font-weight: 700;
+}
+
 .primary {
-  padding: 9px 16px;
-  border-radius: 8px;
   background: var(--foreground);
   color: var(--background);
-  font-weight: 600;
+}
+
+.primary:hover {
+  background: #262626;
+}
+
+.primary.danger {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.secondary {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.secondary:hover,
+.icon-button:hover {
+  background: var(--hover);
 }
 
 .link {
-  padding: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
   color: var(--muted);
   font-size: 13px;
 }
@@ -115,44 +260,233 @@ button:disabled {
   text-decoration: underline;
 }
 
-.muted {
+.danger {
+  color: var(--accent);
+}
+
+.icon-button {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control);
+  height: var(--control);
+  padding: 0;
+  border-radius: 10px;
+}
+
+.icon-button.filled {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+.icon-button.filled:hover {
+  background: #262626;
+}
+
+.icon-button:disabled:hover {
+  background: none;
+}
+
+#menu-button.attention::after {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  content: "";
+}
+
+.sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+kbd {
+  margin-left: 4px;
+  font: inherit;
+  font-weight: 500;
+  opacity: 0.65;
+}
+
+/* Forms */
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 296px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+label {
+  text-align: left;
+}
+
+.field label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+input,
+textarea {
+  width: 100%;
+  min-height: var(--control);
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  outline: none;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+input:focus,
+textarea:focus {
+  border-color: var(--foreground);
+  box-shadow: 0 0 0 1px var(--foreground);
+}
+
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13px;
+}
+
+.check input {
+  flex: none;
+  width: 16px;
+  min-height: 16px;
+  height: 16px;
+  margin: 2px 0;
+  accent-color: var(--foreground);
+}
+
+.screen form .primary {
+  margin-top: 8px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  margin-right: -8px;
+}
+
+.row label {
+  margin-right: auto;
+}
+
+.row .link {
+  padding: 0 8px;
+}
+
+#editor form {
+  flex: 1;
+  max-width: none;
+  min-height: 0;
+}
+
+.fields {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0 -16px;
+  padding: 1px 16px;
+  overflow-y: auto;
+}
+
+.fields .field {
+  flex: none;
+}
+
+.fields .field:has(textarea) {
+  flex: 1 0 auto;
+}
+
+textarea {
+  flex: 1;
+  min-height: 64px;
+  resize: none;
+}
+
+/* Lists */
+
+#search-box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+#search-box .icon {
+  position: absolute;
+  top: 10px;
+  left: 11px;
   color: var(--muted);
+  pointer-events: none;
+}
+
+#search {
+  padding-left: 38px;
+  appearance: none;
 }
 
 .list {
-  flex: 1;
-  margin: 0 -8px;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
-}
-
-.list li {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 7px 8px;
-  border-radius: 8px;
-}
-
-.list li[aria-selected="true"] {
-  background: var(--hover);
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -8px;
+  padding: 2px 0;
+  overflow-y: auto;
+  border-radius: 10px;
+  list-style: none;
 }
 
 .list:focus-visible {
   outline: none;
 }
 
-.list li.target,
-#files.target {
-  outline: 2px dashed var(--foreground);
-  outline-offset: -2px;
+.list li {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  align-items: center;
+  min-height: 56px;
+  padding: 8px;
+  border-radius: 10px;
 }
 
-#files h1 {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.list li:hover {
+  background: rgb(255 237 213 / 50%);
+}
+
+.list li[aria-selected="true"] {
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .list div {
@@ -166,99 +500,198 @@ button:disabled {
   white-space: nowrap;
 }
 
+.list p:first-child {
+  font-weight: 700;
+}
+
 .list .muted {
-  min-height: 1.45em;
   font-size: 13px;
 }
 
-kbd {
-  font: inherit;
-  opacity: 0.7;
+.tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control);
+  height: var(--control);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 16px;
+  font-weight: 700;
 }
 
-.hints {
-  font-size: 12px;
+[aria-selected="true"] .tile {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
 }
 
-footer {
+.count {
   display: flex;
-  gap: 16px;
-}
-
-footer .link:first-child {
-  margin-right: auto;
-}
-
-#update {
-  margin-bottom: 8px;
-  color: var(--foreground);
-  font-weight: 600;
-}
-
-#status {
-  min-height: 36px;
-  padding: 0 16px 12px;
-  text-align: center;
-  font-size: 13px;
-}
-
-#status.error {
-  color: var(--danger);
-}
-
-textarea {
-  flex: 1;
-  min-height: 60px;
-  resize: none;
-}
-
-label {
-  text-align: left;
-}
-
-.screen > p {
-  max-width: 320px;
-}
-
-.check {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  font-size: 13px;
-}
-
-.check input {
-  width: auto;
-  accent-color: var(--foreground);
-}
-
-#editor {
-  overflow-y: auto;
-}
-
-#editor form {
-  flex: 1;
-  gap: 6px;
-  max-width: none;
-  margin: 0;
-}
-
-#editor label {
-  margin-top: 4px;
+  flex: none;
+  gap: 2px;
+  align-items: center;
   color: var(--muted);
   font-size: 13px;
 }
 
-.row {
+.count .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.list li.target,
+#files.target {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+
+#open.empty header {
+  justify-content: flex-end;
+}
+
+#open.empty :is(#search-box, #add) {
+  display: none;
+}
+
+/* The bottom padding balances the header, so that the contents are in the center of the window. */
+#empty,
+#files-empty {
+  padding-bottom: 56px;
+}
+
+/* Menu */
+
+#menu {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 8px);
+  right: 0;
   display: flex;
-  align-items: baseline;
-  gap: 16px;
+  flex-direction: column;
+  width: 248px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(10 10 10 / 12%);
 }
 
-.row label {
-  margin-right: auto;
+#menu button,
+.rows button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
 }
 
-.row .primary {
-  margin: 8px 0 0;
+#menu button:is(:hover, :focus-visible) {
+  outline: none;
+  background: var(--hover);
+}
+
+/* Settings and shortcuts */
+
+.card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.card .primary {
+  margin-top: 8px;
+}
+
+.rows {
+  gap: 0;
+  align-items: stretch;
+  padding: 4px;
+}
+
+.rows button {
+  min-height: var(--control);
+  padding: 8px 12px;
+}
+
+.rows button:hover {
+  background: var(--hover);
+}
+
+.rows button:focus-visible {
+  outline-offset: -2px;
+}
+
+dl {
+  margin-top: 4px;
+}
+
+dl div {
+  display: flex;
+  justify-content: space-between;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+dl kbd {
+  opacity: 1;
+}
+
+/* Messages of the app */
+
+#update {
+  flex: none;
+  padding: 8px 16px;
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+#update:focus-visible {
+  outline-color: #ffffff;
+  outline-offset: -4px;
+}
+
+#update kbd {
+  opacity: 0.85;
+}
+
+#status {
+  position: fixed;
+  z-index: 2;
+  bottom: 16px;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+#status:empty {
+  display: none;
+}
+
+#status.error {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+/* Keeps the message above the buttons at the bottom of the screen. */
+body:has(main:not([hidden]) footer:not([hidden])) #status {
+  bottom: 72px;
 }

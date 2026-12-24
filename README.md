@@ -26,10 +26,12 @@ Everything works from the keyboard:
 | `⇧⌘L`         | Signs in or out                                          |
 | `⇧⌘U`         | Installs a new version when there is one                 |
 | `⌘,`          | Opens the account, the master password and the deletion  |
+| `?`           | Shows the list of the keys                               |
 | `Esc`         | Goes back or clears the search, then hides the window    |
 
 - An entry can have several files of up to 10 MB, such as SSH keys and certificates. Files can also be dropped on an entry or on the screen with its files.
 - A saved file can be read only by the current user of the computer.
+- With a mouse, a click selects an entry and a double click copies its password. The other actions of the selected entry are at the bottom of the window.
 - Closing the window hides it. The app stays in the Dock. `⌘Q` quits.
 - A copied password leaves the clipboard after a delay and when the app quits, unless the clipboard has changed.
 - The vault locks after a period without activity and when the app quits.

@@ -1,6 +1,6 @@
 [package]
 name = "skarb"
-version = "0.4.0"
+version = "0.4.1"
 description = "Password manager that encrypts entries on this computer"
 license = "Apache-2.0"
 edition = "2024"

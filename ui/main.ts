@@ -4,6 +4,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { version } from "../package.json";
 import { generatePassword } from "./generator";
 
 /** Entry in the list, without its password and notes. */
@@ -56,7 +57,19 @@ interface Message {
   run: () => Promise<void>;
   other: string;
   runOther: () => void;
+  isDangerous?: boolean;
 }
+
+/** Time after which a message about a finished action disappears, in milliseconds. */
+const STATUS_DURATION = 5000;
+
+/** Errors of the synchronization that need an action of the user. */
+const ATTENTION = [
+  "join_needed",
+  "other_account",
+  "too_many_items",
+  "storage_full",
+];
 
 const SCREENS = [
   "loading",
@@ -69,6 +82,7 @@ const SCREENS = [
   "editor",
   "files",
   "settings",
+  "keys",
 ] as const;
 
 type Screen = (typeof SCREENS)[number];
@@ -117,6 +131,7 @@ let isInstalling = false;
 let files: AttachedFile[] = [];
 let selectedFileId: string | null = null;
 let openEntry: Entry | null = null;
+let statusTimer: ReturnType<typeof setTimeout> | undefined;
 let runMessageAction = async () => {};
 let runMessageOther = () => {};
 
@@ -132,6 +147,8 @@ const password = field("password");
 const search = field("search");
 const list = find("entries");
 const fileList = find("file-list");
+const menu = find("menu");
+const menuButton = find("menu-button");
 const entryPassword = field("entry-password");
 
 /** Fields of the entry form by the names of the fields of an entry. */
@@ -143,11 +160,41 @@ const ENTRY_FIELDS = {
   notes: field("entry-notes"),
 };
 
-/** Shows a short text at the bottom of the window. */
-function setStatus(text: string, isError = false) {
+/**
+ * Shows a short text at the bottom of the window.
+ *
+ * - keeps an error and the text of a running action until the next text
+ * - hides the text of a finished action after a delay
+ */
+function setStatus(text: string, kind: "done" | "error" | "running" = "done") {
   const status = find("status");
   status.textContent = text;
-  status.classList.toggle("error", isError);
+  status.classList.toggle("error", kind === "error");
+  clearTimeout(statusTimer);
+  if (text && kind === "done") {
+    statusTimer = setTimeout(() => setStatus(""), STATUS_DURATION);
+  }
+}
+
+/** Opens or closes the menu. */
+function setMenu(isVisible: boolean) {
+  menu.hidden = !isVisible;
+  menuButton.ariaExpanded = String(isVisible);
+  if (isVisible) {
+    find("sync").focus();
+  }
+}
+
+/** Moves the focus between the items of the menu with the arrows. */
+function handleMenuKey(event: KeyboardEvent) {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") {
+    return;
+  }
+  event.preventDefault();
+  const items = [...menu.querySelectorAll("button")];
+  const index = items.findIndex((item) => item === document.activeElement);
+  const step = event.key === "ArrowDown" ? 1 : items.length - 1;
+  items[(index + step) % items.length]?.focus();
 }
 
 /** Shows the button that installs the new version, except next to an open form. */
@@ -170,7 +217,7 @@ async function installUpdate() {
     return;
   }
   isInstalling = true;
-  setStatus("Installing the update. The app will restart.");
+  setStatus("Installing the update. The app will restart.", "running");
   try {
     await invoke("install_update");
     setStatus("");
@@ -190,6 +237,7 @@ function clearForms() {
 /** Opens one of the screens and erases the forms of the others. */
 function show(next: Screen, focused?: HTMLElement) {
   screen = next;
+  setMenu(false);
   clearForms();
   for (const id of SCREENS) {
     find(id).hidden = id !== next;
@@ -201,13 +249,16 @@ function show(next: Screen, focused?: HTMLElement) {
 /** Opens the screen with a message. */
 function showMessage(message: Message) {
   setStatus("");
+  find("message-brand").hidden = isOpen;
   find("message-title").textContent = message.title;
   find("message-text").textContent = message.text;
-  find("message-action").textContent = message.action;
+  const action = find("message-action");
+  action.textContent = message.action;
+  action.classList.toggle("danger", Boolean(message.isDangerous));
   find("message-other").textContent = message.other;
   runMessageAction = message.run;
   runMessageOther = message.runOther;
-  show("message", find("message-action"));
+  show("message", action);
 }
 
 /** Opens the screen with the master password and forgets the entries. */
@@ -227,7 +278,12 @@ function showLocked() {
 function showList() {
   show("open");
   render();
-  search.focus();
+  focusList();
+}
+
+/** Moves the focus to the search, or to the button that adds the first entry. */
+function focusList() {
+  (entries.length ? search : find("add-first")).focus();
 }
 
 /** Opens the first screen of a computer without a vault. */
@@ -255,7 +311,7 @@ function showError(error: unknown) {
     setStatus("");
     showLocked();
   } else {
-    setStatus(ERRORS[code] ?? "Something went wrong", true);
+    setStatus(ERRORS[code] ?? "Something went wrong", "error");
   }
 }
 
@@ -277,6 +333,7 @@ function showSyncState(code: string) {
       ? "Syncing…"
       : "Synced";
   find("sync").textContent = label;
+  menuButton.classList.toggle("attention", ATTENTION.includes(code));
 }
 
 /**
@@ -310,7 +367,7 @@ async function sync() {
   }
   if (code === "vault_deleted") {
     isLinked = false;
-    setStatus(ERRORS[code], true);
+    setStatus(ERRORS[code], "error");
   }
   showSyncState(code);
 }
@@ -323,7 +380,7 @@ function showJoin() {
 
 /** Signs in through the browser and synchronizes the vault. */
 async function signIn() {
-  setStatus("Finish signing in in the browser");
+  setStatus("Finish signing in in the browser", "running");
   await invoke("sign_in");
   setStatus("");
   if (!isOpen) {
@@ -426,23 +483,21 @@ function findEntries(): Entry[] {
 /** Copies the password of an entry. */
 async function copyPassword(entry: Entry) {
   if (!entry.has_password) {
-    setStatus("This entry has no password", true);
+    setStatus("This entry has no password", "error");
     return;
   }
   await invoke("copy_password", { id: entry.id });
-  setStatus(
-    `Password of ${entry.name} copied. It leaves the clipboard in 30 seconds.`,
-  );
+  setStatus("Password copied. It leaves the clipboard in 30 seconds.");
 }
 
 /** Copies the login of an entry. */
 async function copyLogin(entry: Entry) {
   if (!entry.login) {
-    setStatus("This entry has no login", true);
+    setStatus("This entry has no login", "error");
     return;
   }
   await invoke("copy_login", { id: entry.id });
-  setStatus(`Login of ${entry.name} copied`);
+  setStatus("Login copied");
 }
 
 /** Shows or hides the password in the form. */
@@ -462,14 +517,14 @@ function addEntry() {
   setStatus("");
   show("editor", ENTRY_FIELDS.name);
   setReveal(false);
-  find("editor-title").textContent = "New entry";
+  find("editor-title").textContent = "New password";
 }
 
 /** Opens the form with an existing entry. */
 async function editEntry({ id }: Entry) {
   const { entry, version } = await invoke<EntryDetails>("get_entry", { id });
   addEntry();
-  find("editor-title").textContent = "Edit entry";
+  find("editor-title").textContent = "Edit password";
   for (const [name, input] of Object.entries(ENTRY_FIELDS)) {
     input.value = entry[name as keyof typeof entry];
   }
@@ -502,6 +557,7 @@ function deleteEntry({ id, name }: Entry) {
     title: `Delete ${name}?`,
     text: "You cannot undo this.",
     action: "Delete",
+    isDangerous: true,
     run: async () => {
       await invoke("delete_entry", { id });
       showEntries(await invoke<Summary>("get_summary"));
@@ -526,24 +582,18 @@ function formatSize(size: number): string {
 
 /** Creates the row of a file. */
 function createFileRow(file: AttachedFile): HTMLLIElement {
-  const row = document.createElement("li");
-  row.role = "option";
-  row.ariaSelected = String(file.id === selectedFileId);
-  const text = document.createElement("div");
-  const name = document.createElement("p");
-  name.textContent = file.name;
-  const size = document.createElement("p");
-  size.className = "muted";
-  size.textContent = formatSize(file.size);
-  text.append(name, size);
-  row.append(
-    text,
-    createButton("Save", "↩", () => saveFile(file)),
-    createButton("Delete", "⌘⌫", async () => deleteFile(file)),
+  const row = createRow(
+    createIcon("clip"),
+    file.name,
+    formatSize(file.size),
+    file.id === selectedFileId,
   );
-  row.addEventListener("click", () => {
+  row.addEventListener("click", (event) => {
     selectedFileId = file.id;
     renderFiles();
+    if (event.detail === 2) {
+      void attempt(() => saveFile(file));
+    }
   });
   return row;
 }
@@ -557,7 +607,19 @@ function renderFiles() {
   fileList
     .querySelector('[aria-selected="true"]')
     ?.scrollIntoView({ block: "nearest" });
-  find("files-empty").hidden = files.length > 0;
+  const isEmpty = files.length === 0;
+  find("files-empty").hidden = !isEmpty;
+  fileList.hidden = isEmpty;
+  find("attach").hidden = isEmpty;
+  find("file-actions").hidden = isEmpty;
+  if (screen === "files" && document.activeElement === document.body) {
+    focusFiles();
+  }
+}
+
+/** Moves the focus to the files, or to the button that attaches the first one. */
+function focusFiles() {
+  (files.length ? fileList : find("attach-first")).focus();
 }
 
 /** Loads the files of the open entry, or returns to the list if the entry is gone. */
@@ -580,8 +642,9 @@ async function showFiles(entry: Entry) {
   files = [];
   await loadFiles();
   setStatus("");
-  find("files-title").textContent = `Files of ${entry.name}`;
-  show("files", fileList);
+  find("files-title").textContent = `Files: ${entry.name}`;
+  show("files");
+  focusFiles();
 }
 
 /**
@@ -633,6 +696,7 @@ function deleteFile({ id, name }: AttachedFile) {
     title: `Delete ${name}?`,
     text: "You cannot undo this.",
     action: "Delete",
+    isDangerous: true,
     run: async () => {
       await invoke("delete_file", { id });
       showEntries(await invoke<Summary>("get_summary"));
@@ -692,6 +756,14 @@ function markTarget(position: Position | null) {
   }
 }
 
+/** Runs an action with the selected file. */
+function withFile(run: (file: AttachedFile) => Promise<void> | void) {
+  const file = files.find(({ id }) => id === selectedFileId);
+  if (file) {
+    void attempt(async () => run(file));
+  }
+}
+
 /** Adds dropped files to the entry under the pointer. */
 async function dropFiles(position: Position) {
   markTarget(null);
@@ -699,67 +771,108 @@ async function dropFiles(position: Position) {
   if (target) {
     await attach("attach_dropped", target[0].id);
   } else if (isOpen) {
-    setStatus("Drop the files on an entry", true);
+    setStatus("Drop the files on an entry", "error");
   }
 }
 
-/** Creates a text button for a row of the list. */
-function createButton(text: string, title: string, run: () => Promise<void>) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "link";
-  button.textContent = text;
-  button.title = title;
-  button.tabIndex = -1;
-  button.addEventListener("click", (event) => {
-    event.stopPropagation();
-    void attempt(run);
-  });
-  return button;
+/** Creates an icon of the sprite. */
+function createIcon(name: string): SVGSVGElement {
+  const namespace = "http://www.w3.org/2000/svg";
+  const icon = document.createElementNS(namespace, "svg");
+  icon.classList.add("icon");
+  icon.ariaHidden = "true";
+  const use = document.createElementNS(namespace, "use");
+  use.setAttribute("href", `#icon-${name}`);
+  icon.append(use);
+  return icon;
+}
+
+/** Creates a row with a tile, a name and a line of details. */
+function createRow(
+  tile: string | SVGSVGElement,
+  name: string,
+  details: string,
+  isSelected: boolean,
+): HTMLLIElement {
+  const row = document.createElement("li");
+  row.role = "option";
+  row.ariaSelected = String(isSelected);
+  const square = document.createElement("span");
+  square.className = "tile";
+  square.ariaHidden = "true";
+  square.append(tile);
+  const text = document.createElement("div");
+  const title = document.createElement("p");
+  title.textContent = name;
+  text.append(title);
+  if (details) {
+    const line = document.createElement("p");
+    line.className = "muted";
+    line.textContent = details;
+    text.append(line);
+  }
+  row.append(square, text);
+  return row;
 }
 
 /** Creates the row of an entry. */
-function createRow(entry: Entry): HTMLLIElement {
-  const row = document.createElement("li");
-  row.role = "option";
-  row.ariaSelected = String(entry.id === selectedId);
-  const text = document.createElement("div");
-  const name = document.createElement("p");
-  name.textContent = entry.name;
-  const login = document.createElement("p");
-  login.className = "muted";
-  login.textContent = entry.login;
-  text.append(name, login);
-  row.append(text);
-  if (entry.login) {
-    row.append(createButton("Copy login", "⇧↩", () => copyLogin(entry)));
+function createEntryRow(entry: Entry): HTMLLIElement {
+  const letter = [...entry.name.trim()][0]?.toUpperCase() ?? "";
+  const details = entry.login || entry.url.replace(/^https?:\/\//, "");
+  const row = createRow(letter, entry.name, details, entry.id === selectedId);
+  if (entry.file_count > 0) {
+    const count = document.createElement("span");
+    count.className = "count";
+    count.ariaLabel = `Files: ${entry.file_count}`;
+    count.append(createIcon("clip"), String(entry.file_count));
+    row.append(count);
   }
-  const label = entry.file_count ? `Files ${entry.file_count}` : "Files";
-  row.append(createButton(label, "⌘O", () => showFiles(entry)));
-  row.append(createButton("Edit", "⌘↩", () => editEntry(entry)));
-  row.addEventListener("click", () => {
+  row.addEventListener("click", (event) => {
     selectedId = entry.id;
     render();
-    void attempt(() => copyPassword(entry));
+    if (event.detail === 2) {
+      void attempt(() => copyPassword(entry));
+    }
   });
   return row;
 }
 
-/** Draws the entries that match the search and keeps one of them selected. */
+/**
+ * Draws the entries that match the search and keeps one of them selected.
+ *
+ * - shows the invitation to add an entry if the vault is empty
+ * - shows the actions of the selected entry
+ */
 function render() {
   const found = findEntries();
-  if (!found.some(({ id }) => id === selectedId)) {
-    selectedId = found[0]?.id ?? null;
+  let selected = found.find(({ id }) => id === selectedId);
+  if (!selected) {
+    selected = found[0];
+    selectedId = selected?.id ?? null;
   }
-  list.replaceChildren(...found.map(createRow));
+  list.replaceChildren(...found.map(createEntryRow));
   list
     .querySelector('[aria-selected="true"]')
     ?.scrollIntoView({ block: "nearest" });
-  const empty = find("empty");
-  empty.hidden = found.length > 0;
-  empty.textContent = entries.length
-    ? "Nothing found"
-    : "No entries yet. Press ⌘N to add one.";
+  const isEmpty = entries.length === 0;
+  const isChanged = find("open").classList.contains("empty") !== isEmpty;
+  find("open").classList.toggle("empty", isEmpty);
+  find("empty").hidden = !isEmpty;
+  find("nothing").hidden = isEmpty || found.length > 0;
+  list.hidden = !selected;
+  find("entry-actions").hidden = !selected;
+  field("copy-password").disabled = !selected?.has_password;
+  field("copy-login").disabled = !selected?.login;
+  if (isChanged && screen === "open" && menu.hidden) {
+    focusList();
+  }
+}
+
+/** Clears the search. */
+function clearSearch() {
+  search.value = "";
+  render();
+  search.focus();
 }
 
 /** Shows the entries of the open vault. */
@@ -767,7 +880,7 @@ function showEntries(summary: Summary) {
   entries = summary.entries;
   isLinked = summary.is_linked;
   if (summary.damaged > 0) {
-    setStatus(`Damaged entries: ${summary.damaged}`, true);
+    setStatus(`Damaged entries: ${summary.damaged}`, "error");
   }
   render();
 }
@@ -819,6 +932,7 @@ function forgetVault(cancel: () => void) {
     title: "Delete the vault from this Mac?",
     text: "Nobody can recover a master password. Entries that are not in your account will be lost forever. The account keeps its own copy.",
     action: "Delete the vault",
+    isDangerous: true,
     run: async () => {
       await invoke("forget");
       isOpen = false;
@@ -859,12 +973,12 @@ function onSubmit(
       return;
     }
     if (repeated && repeated[0].value !== repeated[1].value) {
-      setStatus("The passwords do not match", true);
+      setStatus("The passwords do not match", "error");
       repeated[1].select();
       return;
     }
     button.disabled = true;
-    setStatus("Please wait…");
+    setStatus("Please wait…", "running");
     const previous = screen;
     void attempt(run).finally(() => {
       button.disabled = false;
@@ -940,9 +1054,11 @@ function handleListKey(event: KeyboardEvent) {
 
 /** Returns to the previous screen, or hides the window if there is none. */
 function goBack() {
-  if (screen === "open" && search.value) {
-    search.value = "";
-    render();
+  if (!menu.hidden) {
+    setMenu(false);
+    focusList();
+  } else if (screen === "open" && search.value) {
+    clearSearch();
   } else if (screen === "message" && isOpen) {
     runMessageOther();
   } else if (screen === "message" || screen === "create") {
@@ -980,6 +1096,20 @@ function add() {
   return screen === "files" ? attachFiles() : addEntry();
 }
 
+/** Opens the list of the keys. */
+function showKeys() {
+  setStatus("");
+  show("keys", find("key-list"));
+}
+
+/** Checks that a key types a character into a field that is not the empty search. */
+function isTyping({ target }: KeyboardEvent): boolean {
+  return target === search
+    ? search.value !== ""
+    : target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement;
+}
+
 /** Actions of the keys with Command. */
 const COMMANDS: Record<string, () => Promise<void> | void> = {
   KeyN: add,
@@ -1003,6 +1133,7 @@ const FORM_KEYS: Record<string, () => void> = {
  * - installs the new version with Shift, Command and U
  * - runs the action of a key with Option in the form
  * - submits the form with Command and Enter
+ * - opens the list of the keys with the question mark outside a filled field
  * - goes back with Escape
  */
 function handleKey(event: KeyboardEvent) {
@@ -1032,6 +1163,9 @@ function handleKey(event: KeyboardEvent) {
   } else if (screen === "editor" && isCommand && event.key === "Enter") {
     event.preventDefault();
     find<HTMLFormElement>("editor-form").requestSubmit();
+  } else if (event.key === "?" && isOpen && !isTyping(event)) {
+    event.preventDefault();
+    showKeys();
   } else if (event.key === "Escape" && !event.isComposing) {
     event.preventDefault();
     goBack();
@@ -1049,15 +1183,39 @@ search.addEventListener("input", render);
 search.addEventListener("keydown", handleListKey);
 fileList.addEventListener("keydown", handleFileKey);
 document.addEventListener("keydown", handleKey);
+menu.addEventListener("keydown", handleMenuKey);
+document.addEventListener("pointerdown", ({ target }) => {
+  if (target instanceof Node && !menu.parentElement?.contains(target)) {
+    setMenu(false);
+  }
+});
+find("version").textContent = version;
 onClick("message-action", () => runMessageAction());
 onClick("message-other", () => runMessageOther());
 onClick("forget", () => forgetVault(showLocked));
 onClick("delete-vault", () => forgetVault(showList));
 onClick("add", addEntry);
 onClick("attach", attachFiles);
-onClick("sync", resolveSync);
+onClick("sync", () => {
+  setMenu(false);
+  focusList();
+  return resolveSync();
+});
 onClick("lock", lock);
-onClick("more", showSettings);
+onClick("settings-open", showSettings);
+onClick("keys-open", showKeys);
+onClick("settings-keys", showKeys);
+onClick("menu-button", () => setMenu(menu.hidden === true));
+onClick("add-first", addEntry);
+onClick("attach-first", attachFiles);
+onClick("clear", clearSearch);
+onClick("copy-password", () => withSelected(copyPassword));
+onClick("copy-login", () => withSelected(copyLogin));
+onClick("edit", () => withSelected(editEntry));
+onClick("files-open", openFiles);
+onClick("delete", () => withSelected(deleteEntry));
+onClick("file-save", () => withFile(saveFile));
+onClick("file-delete", () => withFile(deleteFile));
 onClick("account", toggleAccount);
 onClick("change-password", changePassword);
 onClick("website", () => invoke("open_website"));
@@ -1069,8 +1227,10 @@ for (const id of [
   "join-cancel",
   "change-cancel",
   "editor-cancel",
+  "editor-back",
   "files-close",
   "settings-close",
+  "keys-close",
 ]) {
   onClick(id, leave);
 }
@@ -1083,8 +1243,10 @@ for (const type of ["keydown", "pointerdown"]) {
   });
 }
 
+window.addEventListener("resize", render);
 window.addEventListener("focus", () => {
-  if (screen === "open") {
+  if (screen === "open" && menu.hidden) {
+    focusList();
     search.select();
   } else if (screen === "locked") {
     password.focus();
