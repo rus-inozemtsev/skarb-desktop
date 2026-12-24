@@ -333,7 +333,7 @@
       background: var(--brand-hover);
     }
 
-    .ui-menu-item:hover {
+    .ui-menu-item:not(:disabled, [aria-disabled="true"]):hover {
       background: var(--hover);
     }
   }
@@ -396,22 +396,24 @@
     padding: 0 1rem;
   }
 
+  .ui-button-icon.ui-page-size {
+    width: 2.5rem;
+    padding: 0;
+  }
+
   @media (pointer: coarse) {
     .ui-button,
     .ui-field {
       height: var(--touch-height);
     }
 
-    .ui-button-icon {
+    .ui-button-icon,
+    .ui-button-icon.ui-page-size {
       width: var(--touch-height);
     }
 
     textarea.ui-field {
       height: auto;
-    }
-
-    .ui-menu-item {
-      min-height: var(--touch-height);
     }
 
     .ui-field {
@@ -445,6 +447,7 @@
 
   /** Name of a key on a button with a filled background. */
   .ui-button-primary .ui-key,
+  .ui-button-brand .ui-key,
   .ui-button-danger .ui-key {
     border-color: color-mix(in oklab, currentColor 30%, transparent);
     background: transparent;
@@ -535,9 +538,22 @@
     cursor: pointer;
   }
 
+  .ui-menu-item:disabled,
+  .ui-menu-item[aria-disabled="true"] {
+    cursor: default;
+    opacity: 50%;
+  }
+
   .ui-menu-item:focus-visible {
-    outline: none;
+    outline: 3px solid color-mix(in oklab, var(--foreground) 30%, transparent);
+    outline-offset: -3px;
     background: var(--hover);
+  }
+
+  @media (pointer: coarse) {
+    .ui-menu-item {
+      min-height: var(--touch-height);
+    }
   }
 
   /** Message at the bottom of the window with an action. The product sets the position. */
@@ -672,9 +688,15 @@
   }
 
   .document > h1 {
-    font-size: 1.875rem;
+    font-size: 1.5rem;
     line-height: 1.25;
     text-wrap: balance;
+  }
+
+  @media (width >= 22.5rem) {
+    .document > h1 {
+      font-size: 1.875rem;
+    }
   }
 
   @media (width >= 40rem) {
@@ -716,6 +738,7 @@
 }
 
 @theme inline {
+  --breakpoint-xs: 22.5rem;
   --color-window: var(--window);
   --color-shade: var(--shade);
   --color-background: var(--background);

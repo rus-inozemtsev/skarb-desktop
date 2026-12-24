@@ -67,6 +67,14 @@ interface SyncInfo {
   synced_at: number | null;
 }
 
+/** Settings of the app on this computer. */
+interface Settings {
+  shortcut: string;
+  /** Whether the system has given the shortcut to the app. */
+  has_shortcut: boolean;
+  is_launched_at_login: boolean;
+}
+
 /** Entry or file that will be deleted when the time to undo it ends. */
 interface Deletion {
   command: "delete_entry" | "delete_file";
@@ -116,6 +124,9 @@ type Screen = (typeof SCREENS)[number];
 
 /** Texts of the errors by their codes. */
 const ERRORS: Record<string, string> = {
+  shortcut_not_allowed:
+    "Use at least two of ⌃⌥⇧⌘ together with a letter or a digit.",
+  shortcut_taken: "Another app uses this shortcut. Choose another one.",
   sign_in_cancelled: "Not signed in",
   wrong_password: "Wrong master password",
   unknown_scheme: "Update the app to open this vault",
@@ -195,6 +206,8 @@ const fileList = find("file-list");
 const menu = find("menu");
 const menuButton = find("menu-button");
 const entryPassword = field("entry-password");
+const shortcutButton = find("shortcut");
+const autostart = field("autostart");
 
 /** Buttons that generate a password of each length. */
 const lengthButtons = LENGTHS.map((length, index) => {
@@ -226,7 +239,7 @@ const ENTRY_FIELDS = {
 function setStatus(text: string, kind: "done" | "error" | "running" = "done") {
   const status = find("status");
   const button = document.querySelector(
-    "main.screen:not([hidden]) form .primary",
+    'main.screen:not([hidden]) form [type="submit"]',
   );
   if (kind === "error" && button) {
     button.before(status);
@@ -234,7 +247,8 @@ function setStatus(text: string, kind: "done" | "error" | "running" = "done") {
     document.body.append(status);
   }
   status.textContent = text;
-  status.classList.toggle("error", kind === "error");
+  status.className = status.parentElement === document.body ? "ui-notice" : "";
+  status.classList.toggle("ui-error", kind === "error");
   if (status.parentElement !== document.body) {
     button?.scrollIntoView({ block: "nearest" });
   }
@@ -302,7 +316,7 @@ function showMessage(message: Message) {
   find("message-text").textContent = message.text;
   const action = find("message-action");
   action.textContent = message.action;
-  action.classList.toggle("danger", Boolean(message.isDangerous));
+  action.className = `ui-button ${message.isDangerous ? "ui-button-danger" : "ui-button-primary"}`;
   find("message-other").textContent = message.other;
   runMessageAction = message.run;
   runMessageOther = message.runOther;
@@ -472,8 +486,8 @@ async function showSyncInfo() {
       : code
         ? "Try again"
         : "Sync now";
-  accountButton.className = isOn ? "quiet" : "primary";
-  accountButton.innerHTML = `${isOn ? "Sign out" : "Sign in"} <kbd>⇧⌘L</kbd>`;
+  accountButton.className = `ui-button ${isOn ? "ui-button-quiet" : "ui-button-primary"}`;
+  accountButton.innerHTML = `${isOn ? "Sign out" : "Sign in"} <kbd class="ui-key">⇧⌘L</kbd>`;
 }
 
 /**
@@ -649,14 +663,17 @@ async function copyLogin(entry: Entry) {
 /** Shows or hides the password in the form. */
 function setReveal(isVisible: boolean) {
   entryPassword.type = isVisible ? "text" : "password";
-  find("reveal").innerHTML = `${isVisible ? "Hide" : "Show"} <kbd>⌥V</kbd>`;
+  find("reveal").innerHTML =
+    `${isVisible ? "Hide" : "Show"} <kbd class="ui-key">⌥V</kbd>`;
 }
 
 /** Draws the lengths of a generated password and marks the chosen one. */
 function renderLengths() {
   const chosen = loadLength();
   for (const [index, button] of lengthButtons.entries()) {
-    button.ariaPressed = String(LENGTHS[index] === chosen);
+    const isChosen = LENGTHS[index] === chosen;
+    button.ariaPressed = String(isChosen);
+    button.className = `ui-button ${isChosen ? "ui-button-primary" : "ui-button-secondary"}`;
   }
 }
 
@@ -768,7 +785,8 @@ async function startDeletion(next: Deletion) {
   const button = document.createElement("button");
   button.type = "button";
   button.tabIndex = 0;
-  button.innerHTML = "Undo <kbd>⌘Z</kbd>";
+  button.className = "ui-button ui-button-quiet";
+  button.innerHTML = 'Undo <kbd class="ui-key">⌘Z</kbd>';
   button.addEventListener("click", () => void attempt(undoDeletion));
   find("status").append(button);
 }
@@ -1089,9 +1107,89 @@ function moveSelection(step: number) {
   render();
 }
 
-/** Opens the screen with the account and the vault. */
+/** Shows the global shortcut and the launch at login. */
+async function showAppSettings() {
+  const settings = await invoke<Settings>("get_settings");
+  shortcutButton.textContent = settings.shortcut;
+  find("global-key").textContent = settings.shortcut;
+  autostart.checked = settings.is_launched_at_login;
+  find("shortcut-error").textContent = settings.has_shortcut
+    ? ""
+    : ERRORS.shortcut_taken;
+}
+
+/** Starts waiting for a new global shortcut. */
+function startRecording() {
+  shortcutButton.focus();
+  shortcutButton.dataset.recording = "";
+  shortcutButton.textContent = "Press the keys";
+  find("shortcut-error").textContent = "";
+}
+
+/** Stops waiting for a new global shortcut and shows the current one. */
+async function stopRecording() {
+  if ("recording" in shortcutButton.dataset) {
+    delete shortcutButton.dataset.recording;
+    await showAppSettings();
+  }
+}
+
+/**
+ * Takes the new global shortcut from the pressed keys.
+ *
+ * - waits until a key that is not a modifier is pressed
+ * - leaves the shortcut unchanged if the key is Escape or Tab
+ * - replaces the shortcut, or shows why it is not possible
+ */
+async function recordShortcut(event: KeyboardEvent) {
+  if (!("recording" in shortcutButton.dataset)) {
+    return;
+  }
+  event.stopPropagation();
+  if (["Control", "Alt", "Shift", "Meta"].includes(event.key)) {
+    return;
+  }
+  if (event.code === "Tab") {
+    await stopRecording();
+    return;
+  }
+  event.preventDefault();
+  if (event.repeat) {
+    return;
+  }
+  let code = "";
+  if (event.code !== "Escape") {
+    const shortcut = [
+      event.ctrlKey && "Control",
+      event.altKey && "Alt",
+      event.shiftKey && "Shift",
+      event.metaKey && "Super",
+      event.code,
+    ]
+      .filter(Boolean)
+      .join("+");
+    await invoke("set_shortcut", { shortcut }).catch((error) => {
+      code = String(error);
+    });
+  }
+  await stopRecording();
+  if (code) {
+    find("shortcut-error").textContent = ERRORS[code] ?? "Something went wrong";
+  }
+}
+
+/** Turns the launch at login on or off and shows the result. */
+async function changeAutostart() {
+  try {
+    await invoke("set_launch_at_login", { isEnabled: autostart.checked });
+  } finally {
+    await showAppSettings();
+  }
+}
+
+/** Opens the screen with the account, the app and the vault. */
 async function showSettings() {
-  await showSyncInfo();
+  await Promise.all([showSyncInfo(), showAppSettings()]);
   setStatus("");
   const syncButton = find("sync-now");
   show("settings", syncButton.hidden ? find("account") : syncButton);
@@ -1326,7 +1424,8 @@ function add() {
 }
 
 /** Opens the list of the keys. */
-function showKeys() {
+async function showKeys() {
+  await showAppSettings();
   setStatus("");
   show("keys", find("key-list"));
 }
@@ -1487,6 +1586,12 @@ onClick("reveal", FORM_KEYS.KeyV);
 onClick("generate", () => generate());
 find("lengths").append(...lengthButtons);
 renderLengths();
+onClick("shortcut", startRecording);
+shortcutButton.addEventListener("keydown", (event) => {
+  void attempt(() => recordShortcut(event));
+});
+shortcutButton.addEventListener("blur", () => void attempt(stopRecording));
+autostart.addEventListener("change", () => void attempt(changeAutostart));
 onClick("check-updates", () => invoke("plugin:plotno-updater|check"));
 for (const id of [
   "create-cancel",

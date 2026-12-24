@@ -12,7 +12,7 @@ Everything works from the keyboard:
 
 | Keys           | Action                                                                 |
 | -------------- | ---------------------------------------------------------------------- |
-| `⌃⌥⌘P`         | Shows and hides the window from any app                                |
+| `⌃⌥⌘P`         | Shows and hides the window from any app, can be changed in Settings    |
 | `⌘K`           | Moves the focus to the search                                          |
 | `↑` `↓`        | Selects an entry                                                       |
 | `Enter`        | Copies the password; on the screen with files, saves one               |
@@ -30,7 +30,7 @@ Everything works from the keyboard:
 | `⇧⌘L`          | Signs in or out                                                        |
 | `⇧⌘O`          | Opens the website                                                      |
 | `⌘U`           | Installs a new version when there is one                               |
-| `⌘,`           | Opens the account, the master password and the deletion                |
+| `⌘,`           | Opens the settings                                                     |
 | `?` `⌘/`       | Shows the list of the keys                                             |
 | `Esc`          | Goes back or clears the search, then hides the window                  |
 
@@ -40,6 +40,7 @@ Everything works from the keyboard:
 - With a mouse, a click selects an entry and a double click copies its password. The other actions of the selected entry are at the bottom of the window.
 - [The documentation](https://plotno.by/docs/skarb) opens from the menu Help and from the settings.
 - Closing the window hides it. The app stays in the Dock. `⌘Q` quits.
+- The settings can open the app at login. Its window stays hidden until the global shortcut or a click on the Dock icon.
 - A generated password has lowercase and uppercase letters, digits and `_`, at least one of each. A double click selects it as a whole.
 - A copied password leaves the clipboard after a delay and when the app quits, unless the clipboard has changed.
 - The vault locks after a period without activity and when the app quits.
@@ -54,7 +55,7 @@ The app offers to move itself to Applications when it runs from the disk image. 
 
 ## Storage
 
-The vault is in `~/Library/Application Support/by.plotno.skarb/vault.json`. Names, addresses, logins, passwords and notes are encrypted. The optional hint of the master password is not: the app needs it before the vault opens. The app rejects a hint that contains a part of the password. The files of the entries are in the folder `files` next to it. Their contents and names are encrypted too. `vault.json` also has the identifier of the account, and the identifiers, sizes and revisions of the entries. After a sign-in `profile.json` has the name and the email of the user and the time of the last synchronization. The app deletes it when the user signs out. Without an account `vault.json` is the only copy, so include the whole folder in your backups.
+The vault is in `~/Library/Application Support/by.plotno.skarb/vault.json`. Names, addresses, logins, passwords and notes are encrypted. The optional hint of the master password is not: the app needs it before the vault opens. The app rejects a hint that contains a part of the password. The files of the entries are in the folder `files` next to it. Their contents and names are encrypted too. `vault.json` also has the identifier of the account, and the identifiers, sizes and revisions of the entries. After a sign-in `profile.json` has the name and the email of the user and the time of the last synchronization. The app deletes it when the user signs out. `settings.json` has the global shortcut if the user has changed it. Without an account `vault.json` is the only copy, so include the whole folder in your backups.
 
 ## Synchronization
 

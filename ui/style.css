@@ -12,10 +12,6 @@
   src: url("./fonts/commissioner.woff2") format("woff2");
 }
 
-:root {
-  --foreground-hover: oklch(95.4% 0.038 75.164); /* orange-100 */
-}
-
 :root[data-fullscreen] {
   --window-name-inset: 16px;
 }
@@ -42,7 +38,6 @@ body {
 }
 
 h1,
-h2,
 p,
 dl,
 dd {
@@ -52,12 +47,7 @@ dd {
 h1 {
   font-size: 18px;
   font-weight: 600;
-  line-height: 24px;
-}
-
-h2 {
-  font-size: 14px;
-  font-weight: 600;
+  line-height: 28px;
 }
 
 /* Screens */
@@ -102,13 +92,9 @@ main {
 }
 
 .screen > form,
-.screen > .primary,
+#message-action,
 .center > button {
   margin-top: 16px;
-}
-
-.screen > .link {
-  margin-top: 8px;
 }
 
 .scroll {
@@ -144,27 +130,18 @@ footer {
   align-items: center;
 }
 
-footer .primary {
+footer .ui-button-primary {
   flex: 1;
-  white-space: nowrap;
 }
 
-footer .icon-button {
-  width: 36px;
-}
-
-footer .icon-button + .icon-button {
-  margin-left: -4px;
-}
-
-/* Aligns the icons at the edges, and not their buttons, with the contents. */
-header > .icon-button:first-child {
-  margin-left: -8px;
+/* Aligns the icon at the edge, and not its button, with the contents. */
+header > .ui-button-quiet:first-child {
+  margin-left: -10px;
 }
 
 #menu-box {
   position: relative;
-  margin: 0 -6px 0 auto;
+  margin: 0 -8px 0 auto;
 }
 
 #menu-button {
@@ -172,8 +149,8 @@ header > .icon-button:first-child {
   height: 32px;
 }
 
-footer .icon-button:last-child {
-  margin-right: -8px;
+footer .ui-button-icon:last-child {
+  margin-right: -10px;
 }
 
 .brand {
@@ -182,16 +159,6 @@ footer .icon-button:last-child {
 
 .brand .muted {
   font-weight: 400;
-}
-
-.about {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  justify-content: center;
-  margin-top: auto;
-  font-size: 12px;
-  line-height: 16px;
 }
 
 .muted {
@@ -205,102 +172,8 @@ footer .icon-button:last-child {
 
 /* Controls */
 
-button {
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-}
-
 .scroll:focus-visible {
   outline: none;
-}
-
-:is(button, [type="checkbox"]):focus-visible {
-  outline: 3px solid color-mix(in oklab, var(--foreground) 30%, transparent);
-  outline-offset: 1px;
-}
-
-button:disabled {
-  opacity: 0.5;
-}
-
-.primary,
-.secondary {
-  flex: none;
-  min-height: var(--control-height);
-  padding: 8px 16px;
-  border-radius: var(--control-radius);
-  font-weight: 600;
-}
-
-.primary {
-  background: var(--foreground);
-  color: var(--background);
-}
-
-.primary:hover {
-  background: var(--foreground-hover);
-}
-
-.primary.danger {
-  background: var(--danger);
-  color: var(--background);
-}
-
-.primary.danger:hover {
-  background: color-mix(in oklab, var(--danger) 80%, transparent);
-}
-
-.secondary {
-  border: 1px solid var(--field);
-  background: var(--surface);
-}
-
-.secondary:hover,
-.icon-button:hover {
-  background: var(--hover);
-}
-
-.link {
-  padding: 4px 8px;
-  border-radius: 6px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.link:hover {
-  color: var(--foreground);
-  text-decoration: underline;
-}
-
-.danger {
-  color: var(--danger);
-}
-
-.icon-button {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: var(--control-height);
-  height: var(--control-height);
-  padding: 0;
-  border-radius: var(--control-radius);
-}
-
-.icon-button.filled {
-  background: var(--foreground);
-  color: var(--background);
-}
-
-.icon-button.filled:hover {
-  background: var(--foreground-hover);
-}
-
-.icon-button:disabled:hover {
-  background: none;
 }
 
 #menu-button.attention::after {
@@ -322,20 +195,13 @@ button:disabled {
 
 .icon {
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.6;
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-kbd {
-  margin-left: 4px;
-  font: inherit;
-  font-weight: 400;
-  opacity: 0.65;
 }
 
 /* Forms */
@@ -348,84 +214,38 @@ form {
   max-width: 320px;
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-label {
+.ui-label {
+  align-items: stretch;
   text-align: left;
 }
 
-.field label {
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 600;
+.ui-label > .ui-button {
+  align-self: flex-start;
+  margin-left: -12px;
 }
 
-input,
-textarea {
-  width: 100%;
-  min-height: var(--control-height);
-  padding: 6px 12px;
-  border: 1px solid var(--field);
-  border-radius: var(--control-radius);
-  outline: none;
-  background: var(--surface);
-  color: inherit;
-  font: inherit;
+.ui-field {
   -webkit-user-select: text;
   user-select: text;
 }
 
 #entry-password[type="text"] {
-  font-family: ui-monospace, monospace;
-}
-
-input:focus,
-textarea:focus {
-  border-color: var(--foreground);
-  box-shadow: 0 0 0 1px var(--foreground);
+  font-family: ui-monospace, Menlo, monospace;
 }
 
 .check {
   display: flex;
   gap: 8px;
   align-items: flex-start;
-  font-size: 12px;
-  line-height: 16px;
+  text-align: left;
 }
 
 .check input {
-  flex: none;
-  width: 16px;
-  min-height: 16px;
-  height: 16px;
   margin: 2px 0;
-  accent-color: var(--foreground);
 }
 
-.screen form .primary {
+.screen form [type="submit"] {
   margin-top: 8px;
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  margin-right: -8px;
-}
-
-.row label {
-  margin-right: auto;
-}
-
-.row .link {
-  padding: 0 8px;
-}
-
-.field > .small {
-  text-align: left;
 }
 
 .hint {
@@ -439,8 +259,11 @@ textarea:focus {
 }
 
 .generator {
-  gap: 8px;
-  margin: 0 0 0 -8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin-left: -12px;
 }
 
 #lengths {
@@ -450,23 +273,7 @@ textarea:focus {
 
 #lengths button {
   min-width: 36px;
-  height: 28px;
-  border: 1px solid var(--field);
-  border-radius: 8px;
-  background: var(--surface);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 600;
-}
-
-#lengths button:hover {
-  background: var(--hover);
-}
-
-#lengths button[aria-pressed="true"] {
-  border-color: var(--foreground);
-  background: var(--foreground);
-  color: var(--background);
+  padding: 0 8px;
 }
 
 #editor form {
@@ -485,17 +292,16 @@ textarea:focus {
   overflow-y: auto;
 }
 
-.fields .field {
+.fields .ui-label {
   flex: none;
 }
 
-.fields .field:has(textarea) {
+.fields .ui-label:has(textarea) {
   flex: 1 0 auto;
 }
 
-textarea {
+.fields textarea {
   flex: 1;
-  min-height: 64px;
   resize: none;
 }
 
@@ -509,14 +315,14 @@ textarea {
 
 #search-box .icon {
   position: absolute;
-  top: 8px;
+  top: 10px;
   left: 12px;
   color: var(--muted);
   pointer-events: none;
 }
 
 #search {
-  padding-left: 40px;
+  padding-left: 36px;
   appearance: none;
 }
 
@@ -604,11 +410,6 @@ textarea {
   line-height: 16px;
 }
 
-.count .icon {
-  width: 16px;
-  height: 16px;
-}
-
 .list li.target,
 #files.target {
   outline: 2px dashed var(--mark);
@@ -632,80 +433,42 @@ textarea {
   z-index: 1;
   top: calc(100% + 8px);
   right: 0;
-  display: flex;
-  flex-direction: column;
   width: 256px;
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--panel-radius);
-  background: var(--surface);
-  box-shadow:
-    0 10px 15px -3px rgb(0 0 0 / 10%),
-    0 4px 6px -4px rgb(0 0 0 / 10%);
 }
 
-#menu button,
-.rows button {
-  display: flex;
-  align-items: center;
+#menu button {
   justify-content: space-between;
-  min-height: 36px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  text-align: left;
 }
 
-#menu button:is(:hover, :focus-visible) {
-  outline: none;
-  background: var(--hover);
-}
+/* Settings */
 
-/* Settings and shortcuts */
-
-#settings .scroll {
-  gap: 32px;
-}
-
-.card {
+.split {
   display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 12px;
-  align-items: flex-start;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--panel-radius);
-  background: var(--surface);
-}
-
-.card .primary {
-  margin-top: 4px;
-}
-
-.sync-title {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
+  gap: 8px 16px;
+  align-items: center;
   justify-content: space-between;
   width: 100%;
 }
 
-.card dl {
-  align-self: stretch;
-  margin: -8px 0;
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
-.card dl div {
+#sync-details div {
+  display: flex;
   flex-wrap: wrap;
   gap: 2px 16px;
-  border-bottom: 0;
+  justify-content: space-between;
+  padding: 4px 0;
 }
 
-.card dt {
+#sync-details dt {
   color: var(--muted);
 }
 
-.card dd {
+#sync-details dd {
   min-width: 0;
   margin-left: auto;
   text-align: right;
@@ -717,123 +480,38 @@ textarea {
   display: block;
 }
 
-#sync-error:empty {
+.ui-error:empty {
   display: none;
-}
-
-.sync-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-.quiet {
-  min-height: var(--control-height);
-  padding: 8px 12px;
-  border-radius: var(--control-radius);
-  color: var(--muted);
-}
-
-.quiet:hover {
-  color: var(--foreground);
-}
-
-[aria-disabled="true"] {
-  opacity: 0.5;
-}
-
-.rows {
-  gap: 0;
-  align-items: stretch;
-  padding: 4px;
-}
-
-.rows button {
-  min-height: var(--control-height);
-  padding: 8px 12px;
-}
-
-.rows button:hover {
-  background: var(--hover);
-}
-
-.rows button:focus-visible {
-  outline-offset: -2px;
-}
-
-dl {
-  margin-top: 4px;
-}
-
-dl div {
-  display: flex;
-  justify-content: space-between;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-dl kbd {
-  padding: 2px 6px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  font-size: 12px;
-  line-height: 16px;
-  opacity: 1;
 }
 
 /* Messages of the app */
 
-#status {
+#status.ui-notice {
   position: fixed;
   z-index: 2;
   bottom: 16px;
   left: 50%;
-  width: max-content;
-  max-width: calc(100vw - 32px);
-  padding: 8px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--panel-radius);
-  background: var(--surface);
-  box-shadow:
-    0 10px 15px -3px rgb(0 0 0 / 10%),
-    0 4px 6px -4px rgb(0 0 0 / 10%);
-  font-size: 12px;
-  line-height: 16px;
-  text-align: center;
   transform: translateX(-50%);
 }
 
+#status.ui-notice:not(:has(button)) {
+  padding: 8px 16px;
+}
+
 #status button {
-  margin: -4px -8px -4px 4px;
-  padding: 4px 8px;
-  border-radius: 6px;
+  color: var(--foreground);
   font-weight: 600;
-  text-decoration: underline;
 }
 
 #status:empty {
   display: none;
 }
 
-#status.error {
-  color: var(--danger);
-}
-
-form #status.error {
-  position: static;
-  width: auto;
-  max-width: none;
-  padding: 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
+form #status {
   text-align: left;
-  transform: none;
 }
 
 /* Keeps the message above the buttons at the bottom of the screen. */
-body:has(main:not([hidden]) footer:not([hidden])) #status {
+body:has(main:not([hidden]) footer:not([hidden])) #status.ui-notice {
   bottom: 72px;
 }
