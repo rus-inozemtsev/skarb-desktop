@@ -6,7 +6,13 @@ The licensor grants you these permissions in addition to the [PolyForm Strict Li
 
 Use of the software for the internal business operations of you and your company is use for a permitted purpose. This includes running the software on infrastructure that you or your company control.
 
-Setting the configuration that the software needs to run, such as environment variables and Docker Compose files, is not making changes to the software.
+To run the software on that infrastructure, you may:
+
+- set the configuration that it needs, such as environment variables and Docker Compose files
+- change the addresses, application identifiers, update settings and signing settings in its files, only as far as needed to connect it to your own servers
+- build it for use under this section
+
+This section does not allow any other changes to the software.
 
 ## Contributions
 
