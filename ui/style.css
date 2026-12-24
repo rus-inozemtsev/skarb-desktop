@@ -13,8 +13,6 @@
 }
 
 :root {
-  --accent: oklch(50.5% 0.213 27.518); /* red-700 */
-  --on-accent: #fff; /* white */
   --foreground-hover: oklch(95.4% 0.038 75.164); /* orange-100 */
 }
 
@@ -37,7 +35,7 @@ body {
   margin: 0;
   background: var(--background);
   color: var(--foreground);
-  font: 450 14px/20px var(--font-main);
+  font: 400 14px/20px var(--font-main);
   cursor: default;
   -webkit-user-select: none;
   user-select: none;
@@ -183,7 +181,7 @@ footer .icon-button:last-child {
 }
 
 .brand .muted {
-  font-weight: 450;
+  font-weight: 400;
 }
 
 .about {
@@ -192,7 +190,8 @@ footer .icon-button:last-child {
   align-items: center;
   justify-content: center;
   margin-top: auto;
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .muted {
@@ -200,7 +199,8 @@ footer .icon-button:last-child {
 }
 
 .small {
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 16px;
 }
 
 /* Controls */
@@ -244,8 +244,12 @@ button:disabled {
 }
 
 .primary.danger {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--danger);
+  color: var(--background);
+}
+
+.primary.danger:hover {
+  background: color-mix(in oklab, var(--danger) 80%, transparent);
 }
 
 .secondary {
@@ -262,7 +266,8 @@ button:disabled {
   padding: 4px 8px;
   border-radius: 6px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .link:hover {
@@ -329,7 +334,7 @@ button:disabled {
 kbd {
   margin-left: 4px;
   font: inherit;
-  font-weight: 450;
+  font-weight: 400;
   opacity: 0.65;
 }
 
@@ -340,7 +345,7 @@ form {
   flex-direction: column;
   gap: 16px;
   width: 100%;
-  max-width: 296px;
+  max-width: 320px;
 }
 
 .field {
@@ -354,7 +359,8 @@ label {
 }
 
 .field label {
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 16px;
   font-weight: 600;
 }
 
@@ -362,7 +368,7 @@ input,
 textarea {
   width: 100%;
   min-height: var(--control-height);
-  padding: 7px 12px;
+  padding: 6px 12px;
   border: 1px solid var(--field);
   border-radius: var(--control-radius);
   outline: none;
@@ -387,7 +393,8 @@ textarea:focus {
   display: flex;
   gap: 8px;
   align-items: flex-start;
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .check input {
@@ -447,7 +454,8 @@ textarea:focus {
   border: 1px solid var(--field);
   border-radius: 8px;
   background: var(--surface);
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 16px;
   font-weight: 600;
 }
 
@@ -502,13 +510,13 @@ textarea {
 #search-box .icon {
   position: absolute;
   top: 8px;
-  left: 11px;
+  left: 12px;
   color: var(--muted);
   pointer-events: none;
 }
 
 #search {
-  padding-left: 38px;
+  padding-left: 40px;
   appearance: none;
 }
 
@@ -563,7 +571,8 @@ textarea {
 }
 
 .list .muted {
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .tile {
@@ -580,9 +589,9 @@ textarea {
 }
 
 [aria-selected="true"] .tile {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--brand-on);
 }
 
 .count {
@@ -591,7 +600,8 @@ textarea {
   gap: 2px;
   align-items: center;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .count .icon {
@@ -624,12 +634,14 @@ textarea {
   right: 0;
   display: flex;
   flex-direction: column;
-  width: 248px;
+  width: 256px;
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: var(--panel-radius);
   background: var(--surface);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 50%);
+  box-shadow:
+    0 10px 15px -3px rgb(0 0 0 / 10%),
+    0 4px 6px -4px rgb(0 0 0 / 10%);
 }
 
 #menu button,
@@ -680,7 +692,7 @@ textarea {
 
 .card dl {
   align-self: stretch;
-  margin: -7px 0;
+  margin: -8px 0;
 }
 
 .card dl div {
@@ -757,16 +769,17 @@ dl {
 dl div {
   display: flex;
   justify-content: space-between;
-  padding: 7px 0;
+  padding: 8px 0;
   border-bottom: 1px solid var(--line);
 }
 
 dl kbd {
-  padding: 1px 6px;
+  padding: 2px 6px;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface);
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 16px;
   opacity: 1;
 }
 
@@ -779,11 +792,15 @@ dl kbd {
   left: 50%;
   width: max-content;
   max-width: calc(100vw - 32px);
-  padding: 8px 14px;
-  border-radius: var(--control-radius);
-  background: var(--foreground);
-  color: var(--background);
-  font-size: 13px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--panel-radius);
+  background: var(--surface);
+  box-shadow:
+    0 10px 15px -3px rgb(0 0 0 / 10%),
+    0 4px 6px -4px rgb(0 0 0 / 10%);
+  font-size: 12px;
+  line-height: 16px;
   text-align: center;
   transform: translateX(-50%);
 }
@@ -796,17 +813,12 @@ dl kbd {
   text-decoration: underline;
 }
 
-#status button:focus-visible {
-  outline-color: var(--background);
-}
-
 #status:empty {
   display: none;
 }
 
 #status.error {
-  background: var(--accent);
-  color: var(--on-accent);
+  color: var(--danger);
 }
 
 form #status.error {
@@ -814,8 +826,9 @@ form #status.error {
   width: auto;
   max-width: none;
   padding: 0;
+  border: 0;
   background: none;
-  color: var(--danger);
+  box-shadow: none;
   text-align: left;
   transform: none;
 }
