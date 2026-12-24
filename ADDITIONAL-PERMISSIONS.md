@@ -17,3 +17,5 @@ This section does not allow any other changes to the software.
 ## Contributions
 
 You may make changes to the software only to prepare them for the licensor and submit them to the licensor, and you may publish those changes only as far as submitting them requires, such as in a fork and a pull request on GitHub. You may not use the changed software for any other purpose.
+
+When you submit changes to the licensor, you grant the licensor a perpetual, worldwide, irrevocable, royalty-free license, under your copyright and patent rights, to use, change and distribute those changes and to license them to anyone under any terms. By submitting changes, you confirm that you have the right to grant this license.
