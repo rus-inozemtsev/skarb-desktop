@@ -15,7 +15,9 @@ use crate::{
     error::AppError,
     open_url,
     session::{self, EntryDetails, EntryVersion, FileSummary, MAX_FILE_SIZE, Summary},
-    store, sync, updates, window,
+    store,
+    sync::{self, HintSource},
+    updates, window,
 };
 
 type Result<T> = std::result::Result<T, AppError>;
@@ -66,8 +68,14 @@ pub fn sign_out() -> Result<()> {
 
 /// Creates a vault on this computer.
 #[tauri::command(async)]
-pub fn create(password: String) -> Result<Summary> {
-    session::create(&Zeroizing::new(password))
+pub fn create(password: String, hint: &str) -> Result<Summary> {
+    session::create(&Zeroizing::new(password), hint)
+}
+
+/// Returns the hint of a master password.
+#[tauri::command(async)]
+pub fn get_hint(source: HintSource) -> Result<Option<String>> {
+    sync::find_hint(source)
 }
 
 /// Opens the vault with the master password.
@@ -78,8 +86,8 @@ pub fn unlock(password: String) -> Result<Summary> {
 
 /// Changes the master password of a vault that is not in an account.
 #[tauri::command(async)]
-pub fn change_password(current: String, next: String) -> Result<()> {
-    session::change_password(&Zeroizing::new(current), &Zeroizing::new(next))
+pub fn change_password(current: String, next: String, hint: &str) -> Result<()> {
+    session::change_password(&Zeroizing::new(current), &Zeroizing::new(next), hint)
 }
 
 /// Deletes the vault from this computer.

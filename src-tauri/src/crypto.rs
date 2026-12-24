@@ -51,6 +51,16 @@ pub struct Vault {
     pub scheme: u32,
     pub salt: String,
     pub wrapped_key: String,
+    /// Hint of the master password. It is not encrypted with the master password.
+    #[serde(default)]
+    pub hint: Option<String>,
+}
+
+impl Vault {
+    /// Checks that another vault has the same encrypted key.
+    pub fn has_same_key(&self, other: &Self) -> bool {
+        self.wrapped_key == other.wrapped_key
+    }
 }
 
 /// Decrypted fields of an entry.
@@ -162,14 +172,17 @@ fn derive_key(password: &str, salt: &[u8]) -> Result<Key, AppError> {
     Ok(key)
 }
 
-/// Encrypts the key of a vault with a master password.
-pub fn wrap_key(key: &Key, password: &str) -> Result<Vault, AppError> {
+/// Encrypts the key of a vault with a master password. The hint stays readable.
+pub fn wrap_key(key: &Key, password: &str, hint: &str) -> Result<Vault, AppError> {
     let salt = random_bytes::<SALT_SIZE>()?;
     let wrapping_key = derive_key(password, &salt)?;
     Ok(Vault {
         scheme: SCHEME,
         salt: BASE64_STANDARD.encode(salt),
         wrapped_key: encrypt(&wrapping_key, KEY_CONTEXT, key.as_slice())?,
+        hint: Some(hint.trim())
+            .filter(|hint| !hint.is_empty())
+            .map(Into::into),
     })
 }
 
@@ -291,7 +304,7 @@ mod tests {
     #[test]
     fn opens_what_it_encrypted() {
         let key = generate_key().unwrap();
-        let vault = wrap_key(&key, "parole \u{212b}").unwrap();
+        let vault = wrap_key(&key, "parole \u{212b}", "").unwrap();
         assert!(*open_vault(&vault, "parole \u{c5}").unwrap() == *key);
         let sample = sample();
         let entry = decrypt_entry(

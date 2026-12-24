@@ -10,35 +10,37 @@ A password manager that keeps an encrypted vault with passwords and files on the
 
 Everything works from the keyboard:
 
-| Keys          | Action                                                   |
-| ------------- | -------------------------------------------------------- |
-| `⌃⌥⌘P`        | Shows and hides the window from any app                  |
-| `↑` `↓`       | Selects an entry                                         |
-| `Enter`       | Copies the password; on the screen with files, saves one |
-| `Shift+Enter` | Copies the login                                         |
-| `⌘Enter`      | Edits the selected entry; in the form, saves it          |
-| `⌘N`          | Adds an entry; on the screen with files, attaches files  |
-| `⌘O`          | Opens the files of the selected entry                    |
-| `⌘⌫`          | Deletes the selected entry or file after a question      |
-| `⌥G`          | Generates a password in the form                         |
-| `⌥V`          | Shows or hides the password in the form                  |
-| `⌘L`          | Locks the vault                                          |
-| `⇧⌘L`         | Signs in or out                                          |
-| `⇧⌘U`         | Installs a new version when there is one                 |
-| `⌘,`          | Opens the account, the master password and the deletion  |
-| `?`           | Shows the list of the keys                               |
-| `Esc`         | Goes back or clears the search, then hides the window    |
+| Keys           | Action                                                   |
+| -------------- | -------------------------------------------------------- |
+| `⌃⌥⌘P`         | Shows and hides the window from any app                  |
+| `↑` `↓`        | Selects an entry                                         |
+| `Enter`        | Copies the password; on the screen with files, saves one |
+| `Shift+Enter`  | Copies the login                                         |
+| `⌘Enter`       | Edits the selected entry; in the form, saves it          |
+| `⌘N`           | Adds an entry; on the screen with files, attaches files  |
+| `⌘O`           | Opens the files of the selected entry                    |
+| `⌘⌫`           | Deletes the selected entry or file after a question      |
+| `⌥G`           | Generates a password in the form                         |
+| `⌥1` `⌥2` `⌥3` | Generates a password of 8, 12 or 16 characters           |
+| `⌥V`           | Shows or hides the password in the form                  |
+| `⌘L`           | Locks the vault                                          |
+| `⇧⌘L`          | Signs in or out                                          |
+| `⇧⌘U`          | Installs a new version when there is one                 |
+| `⌘,`           | Opens the account, the master password and the deletion  |
+| `?`            | Shows the list of the keys                               |
+| `Esc`          | Goes back or clears the search, then hides the window    |
 
 - An entry can have several files of up to 10 MB, such as SSH keys and certificates. Files can also be dropped on an entry or on the screen with its files.
 - A saved file can be read only by the current user of the computer.
 - With a mouse, a click selects an entry and a double click copies its password. The other actions of the selected entry are at the bottom of the window.
 - Closing the window hides it. The app stays in the Dock. `⌘Q` quits.
+- A generated password has lowercase and uppercase letters, digits and `_`, at least one of each. A double click selects it as a whole.
 - A copied password leaves the clipboard after a delay and when the app quits, unless the clipboard has changed.
 - The vault locks after a period without activity and when the app quits.
 
 ## Storage
 
-The vault is in `~/Library/Application Support/by.plotno.skarb/vault.json`. Names, addresses, logins, passwords and notes are encrypted. The files of the entries are in the folder `files` next to it. Their contents and names are encrypted too. `vault.json` also has the identifier of the account, and the identifiers, sizes and revisions of the entries. Without an account it is the only copy, so include the whole folder in your backups.
+The vault is in `~/Library/Application Support/by.plotno.skarb/vault.json`. Names, addresses, logins, passwords and notes are encrypted. The optional hint of the master password is not: the app needs it before the vault opens. The app rejects a hint that contains a part of the password. The files of the entries are in the folder `files` next to it. Their contents and names are encrypted too. `vault.json` also has the identifier of the account, and the identifiers, sizes and revisions of the entries. Without an account it is the only copy, so include the whole folder in your backups.
 
 ## Synchronization
 
@@ -58,7 +60,7 @@ The master password of a vault in an account is changed on the website.
 
 - The [encryption](https://github.com/rus-inozemtsev/skarb#encryption) is the same as on the website. It is in `src-tauri/src/crypto.rs`, with the `argon2` and `aes-gcm` crates of [RustCrypto](https://github.com/RustCrypto).
 - The master password never leaves the app. The decrypted passwords stay in the Rust process. The window receives names, addresses and logins, the names of the files, and the password and the notes of one entry while its form is open. It never receives the contents or the paths of files.
-- The app signs in with OAuth and PKCE. The refresh token is in the keychain. It gives access only to encrypted data.
+- The app signs in with OAuth and PKCE. The refresh token is in the keychain. It gives access only to encrypted data and to the hint of the master password.
 - A copied password is marked as concealed, so clipboard managers that support [nspasteboard.org](https://nspasteboard.org) do not save it.
 - Without a sign-in the app sends only requests for updates. At launch and every few hours it asks GitHub for the number of the latest version. The requests contain nothing about the vault.
 - An update is installed only when the user asks for it, and only if it is signed with the key of the developer.

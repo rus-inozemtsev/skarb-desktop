@@ -80,6 +80,7 @@ fn main() {
             commands::sign_in,
             commands::sign_out,
             commands::create,
+            commands::get_hint,
             commands::unlock,
             commands::change_password,
             commands::forget,

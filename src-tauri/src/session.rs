@@ -181,10 +181,10 @@ fn check_new_password(password: &str) -> Result<(), AppError> {
 }
 
 /// Creates a vault on this computer and opens it.
-pub fn create(password: &str) -> Result<Summary, AppError> {
+pub fn create(password: &str, hint: &str) -> Result<Summary, AppError> {
     check_new_password(password)?;
     let key = crypto::generate_key()?;
-    let vault = crypto::wrap_key(&key, password)?;
+    let vault = crypto::wrap_key(&key, password, hint)?;
     if store::exists()? {
         return Err(AppError::VaultExists);
     }
@@ -220,10 +220,10 @@ pub fn unlock(
 }
 
 /// Changes the master password of a vault that is not in an account.
-pub fn change_password(current: &str, next: &str) -> Result<(), AppError> {
+pub fn change_password(current: &str, next: &str, hint: &str) -> Result<(), AppError> {
     check_new_password(next)?;
     let vault = with_vault(|vault| Ok(vault.store.vault.clone()))?;
-    let changed = crypto::wrap_key(&crypto::open_vault(&vault, current)?, next)?;
+    let changed = crypto::wrap_key(&crypto::open_vault(&vault, current)?, next, hint)?;
     with_vault(|open| {
         if open.store.owner.is_some() || open.store.vault != vault {
             return Err(AppError::other("the vault is in an account"));

@@ -42,9 +42,9 @@ function drawOrnament(left: number, top: number): string {
 }
 
 const STROKE =
-  'stroke="#b3261e" stroke-width="22" stroke-linecap="round" fill="none"';
+  'stroke="#e0483b" stroke-width="22" stroke-linecap="round" fill="none"';
 
-const appIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><rect x="100" y="100" width="824" height="824" rx="185" fill="#fff7ed"/><path d="${drawOrnament(188, 226)}" ${STROKE}/></svg>`;
+const appIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><rect x="100" y="100" width="824" height="824" rx="185" fill="#14100e"/><path d="${drawOrnament(188, 226)}" ${STROKE}/></svg>`;
 const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 676 601"><path d="${drawOrnament(14, 14)}" ${STROKE}/></svg>`;
 
 await Bun.write(`${ICONS_DIR}/icon.svg`, appIcon);

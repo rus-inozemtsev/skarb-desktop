@@ -2,6 +2,8 @@
 
 use std::sync::{Mutex, PoisonError};
 
+use serde::Deserialize;
+
 use crate::{
     account,
     crypto::{self, Key, Vault},
@@ -191,7 +193,7 @@ fn with_same_vault<T>(
     action: impl FnOnce(&mut OpenVault) -> Result<T, AppError>,
 ) -> Result<T, AppError> {
     session::with_vault(|open| {
-        if open.store.vault != *expected {
+        if !open.store.vault.has_same_key(expected) {
             return Err(AppError::Locked);
         }
         action(open)
@@ -291,7 +293,7 @@ pub fn sync() -> Result<(), AppError> {
     let user = account::user_id()?;
     check_owner(&local, &user)?;
     match service::load_vault()? {
-        Some(vault) if vault == local.vault => {}
+        Some(vault) if vault.has_same_key(&local.vault) => {}
         Some(_) => return Err(AppError::JoinNeeded),
         None if local.owner.is_some() => {
             with_same_vault(&local.vault, |open| {
@@ -415,6 +417,28 @@ pub fn find_account_vault(local: &Store) -> Option<Vault> {
     service::load_vault().ok()?
 }
 
+/// Vault whose hint is needed.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HintSource {
+    /// Vault on this computer.
+    Computer,
+    /// Vault of the account to which the vault on this computer belongs.
+    Linked,
+    /// Vault of the account of the signed-in user.
+    Account,
+}
+
+/// Finds the hint of a master password.
+pub fn find_hint(source: HintSource) -> Result<Option<String>, AppError> {
+    let vault = match source {
+        HintSource::Computer => store::load()?.map(|store| store.vault),
+        HintSource::Linked => store::load()?.as_ref().and_then(find_account_vault),
+        HintSource::Account => service::load_vault()?,
+    };
+    Ok(vault.and_then(|vault| vault.hint))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -465,6 +489,7 @@ mod tests {
                 scheme: 1,
                 salt: String::new(),
                 wrapped_key: String::new(),
+                hint: None,
             },
             Some("ann".into()),
         );
@@ -550,6 +575,7 @@ mod tests {
             scheme: 1,
             salt: String::new(),
             wrapped_key: String::new(),
+            hint: None,
         };
         let mut store = Store::new(vault, Some("ann".into()));
         store.items = vec![item("a")];
@@ -608,7 +634,7 @@ mod tests {
         // Without an account.
         use_computer("files-a");
         account::sign_out().unwrap();
-        session::create(PASSWORD).unwrap();
+        session::create(PASSWORD, "").unwrap();
         session::save_entry(None, &entry("Server")).unwrap();
         session::save_entry(None, &entry("Old")).unwrap();
         attach("Server", "id_ed25519", "KEY-MARKER-A");
@@ -619,7 +645,7 @@ mod tests {
             session::add_file(&find_id("Old"), "large".into(), &too_large),
             Err(AppError::FileTooLarge)
         ));
-        session::change_password(PASSWORD, OTHER_PASSWORD).unwrap();
+        session::change_password(PASSWORD, OTHER_PASSWORD, "").unwrap();
         session::lock();
         assert!(session::list_files("any").is_err());
         unlock(OTHER_PASSWORD);
@@ -683,7 +709,7 @@ mod tests {
 
         // A computer with its own vault joins the account with its files.
         use_computer("files-c");
-        session::create(PASSWORD).unwrap();
+        session::create(PASSWORD, "").unwrap();
         session::save_entry(None, &entry("Server A")).unwrap();
         session::save_entry(None, &entry("Laptop")).unwrap();
         attach("Server A", "c.key", "FROM C");
@@ -697,7 +723,7 @@ mod tests {
         // The master password changes on the website.
         let vault = service::load_vault().unwrap().unwrap();
         let key = crypto::open_vault(&vault, OTHER_PASSWORD).unwrap();
-        let changed = crypto::wrap_key(&key, PASSWORD).unwrap();
+        let changed = crypto::wrap_key(&key, PASSWORD, "").unwrap();
         service::replace_vault(&changed, &vault).unwrap();
         use_computer("files-a");
         unlock(PASSWORD);
@@ -771,10 +797,10 @@ mod tests {
         // Without an account.
         use_computer("a");
         account::sign_out().unwrap();
-        assert!(session::create("short").is_err());
-        session::create(PASSWORD).unwrap();
+        assert!(session::create("short", "").is_err());
+        session::create(PASSWORD, "").unwrap();
         assert!(matches!(
-            session::create(PASSWORD),
+            session::create(PASSWORD, ""),
             Err(AppError::VaultExists)
         ));
         for name in ["Bank", "Mail", "Old"] {
@@ -788,10 +814,15 @@ mod tests {
         assert!(clipboard::read_text().is_none());
         assert!(matches!(sync(), Err(AppError::SignedOut)));
         assert!(matches!(
-            session::change_password("wrong", OTHER_PASSWORD),
+            session::change_password("wrong", OTHER_PASSWORD, ""),
             Err(AppError::WrongPassword)
         ));
-        session::change_password(PASSWORD, OTHER_PASSWORD).unwrap();
+        session::change_password(PASSWORD, OTHER_PASSWORD, " The comic ").unwrap();
+        assert_eq!(
+            find_hint(HintSource::Computer).unwrap().as_deref(),
+            Some("The comic")
+        );
+        assert_eq!(find_hint(HintSource::Linked).unwrap(), None);
         assert!(!session::lock_if_idle());
         session::expire();
         assert!(session::lock_if_idle());
@@ -840,7 +871,7 @@ mod tests {
 
         // A computer with its own vault joins the account.
         use_computer("c");
-        session::create(PASSWORD).unwrap();
+        session::create(PASSWORD, "").unwrap();
         session::save_entry(None, &entry("Only C")).unwrap();
         session::save_entry(None, &entry("Only A")).unwrap();
         assert!(matches!(sync(), Err(AppError::JoinNeeded)));
@@ -855,8 +886,12 @@ mod tests {
         // The master password changes on the website.
         let vault = service::load_vault().unwrap().unwrap();
         let key = crypto::open_vault(&vault, OTHER_PASSWORD).unwrap();
-        let changed = crypto::wrap_key(&key, PASSWORD).unwrap();
+        let changed = crypto::wrap_key(&key, PASSWORD, "New hint").unwrap();
         service::replace_vault(&changed, &vault).unwrap();
+        let hint = |source| find_hint(source).unwrap();
+        assert_eq!(hint(HintSource::Computer).as_deref(), Some("The comic"));
+        assert_eq!(hint(HintSource::Linked).as_deref(), Some("New hint"));
+        assert_eq!(hint(HintSource::Account).as_deref(), Some("New hint"));
         assert!(matches!(sync(), Err(AppError::JoinNeeded)));
         join(PASSWORD).unwrap();
         use_computer("b");
@@ -884,7 +919,7 @@ mod tests {
     fn opens_and_changes_the_vault_without_a_connection() {
         use_computer("offline");
         sign_in();
-        session::create(PASSWORD).unwrap();
+        session::create(PASSWORD, "").unwrap();
         session::save_entry(None, &entry("Bank")).unwrap();
         assert!(matches!(sync(), Err(AppError::Offline)));
         session::lock();

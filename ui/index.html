@@ -69,8 +69,20 @@
       <p class="brand">Skarb <span class="muted">by plotno</span></p>
       <form id="unlock-form">
         <div class="field">
-          <label for="password">Master password</label>
+          <div class="row">
+            <label for="password">Master password</label>
+            <button
+              tabindex="0"
+              id="hint-show"
+              type="button"
+              class="link"
+              hidden
+            >
+              Show hint
+            </button>
+          </div>
           <input id="password" type="password" autocomplete="off" required />
+          <p id="hint" class="hint" role="status" hidden></p>
         </div>
         <button tabindex="0" type="submit" class="primary">Unlock</button>
       </form>
@@ -107,6 +119,22 @@
             required
           />
         </div>
+        <div class="field">
+          <label for="new-hint">Hint, optional</label>
+          <input
+            id="new-hint"
+            type="text"
+            maxlength="200"
+            autocomplete="off"
+            spellcheck="false"
+            aria-describedby="new-hint-warning"
+          />
+          <p id="new-hint-warning" class="muted small">
+            Not protected by the master password: anyone with access to this Mac
+            can read it, and after you sign in, the owner of the server too.
+            Never write the password itself.
+          </p>
+        </div>
         <label class="check">
           <input id="understand" type="checkbox" tabindex="0" required />
           <span>If I forget it, nobody can recover my passwords</span>
@@ -126,13 +154,25 @@
       </p>
       <form id="join-form">
         <div class="field">
-          <label for="account-password">Master password of the account</label>
+          <div class="row">
+            <label for="account-password">Master password of the account</label>
+            <button
+              tabindex="0"
+              id="account-hint-show"
+              type="button"
+              class="link"
+              hidden
+            >
+              Show hint
+            </button>
+          </div>
           <input
             id="account-password"
             type="password"
             autocomplete="off"
             required
           />
+          <p id="account-hint" class="hint" role="status" hidden></p>
         </div>
         <button tabindex="0" type="submit" class="primary">Join</button>
       </form>
@@ -171,6 +211,22 @@
             autocomplete="off"
             required
           />
+        </div>
+        <div class="field">
+          <label for="next-hint">Hint, optional</label>
+          <input
+            id="next-hint"
+            type="text"
+            maxlength="200"
+            autocomplete="off"
+            spellcheck="false"
+            aria-describedby="next-hint-warning"
+          />
+          <p id="next-hint-warning" class="muted small">
+            Not protected by the master password: anyone with access to this Mac
+            can read it, and after you sign in, the owner of the server too.
+            Never write the password itself.
+          </p>
         </div>
         <button tabindex="0" type="submit" class="primary">Change</button>
       </form>
@@ -343,9 +399,6 @@
               <button tabindex="0" id="reveal" type="button" class="link">
                 Show
               </button>
-              <button tabindex="0" id="generate" type="button" class="link">
-                Generate <kbd>⌥G</kbd>
-              </button>
             </div>
             <input
               id="entry-password"
@@ -355,6 +408,12 @@
               autocapitalize="none"
               spellcheck="false"
             />
+            <div class="row generator">
+              <button tabindex="0" id="generate" type="button" class="link">
+                Generate <kbd>⌥G</kbd>
+              </button>
+              <div id="lengths" role="group" aria-label="Password length"></div>
+            </div>
           </div>
           <div class="field">
             <label for="entry-notes">Notes</label>
@@ -548,6 +607,10 @@
             <div>
               <dt>Generate a password</dt>
               <dd><kbd>⌥G</kbd></dd>
+            </div>
+            <div>
+              <dt>Generate 8, 12 or 16 characters</dt>
+              <dd><kbd>⌥1 ⌥2 ⌥3</kbd></dd>
             </div>
             <div>
               <dt>Show or hide the password</dt>

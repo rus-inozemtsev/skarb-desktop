@@ -1,18 +1,29 @@
 /**
  * @see https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_flexible_box_layout
  * @see https://developer.mozilla.org/en-US/docs/Web/CSS/user-select
- * @see https://fontsource.org/fonts/manrope/install
+ * @see https://developer.mozilla.org/en-US/docs/Web/CSS/@font-face
  */
-@import "@fontsource-variable/manrope/index.css";
+@font-face {
+  font-family: Commissioner;
+  font-weight: 400 700;
+  font-style: oblique 0deg 12deg;
+  src: url("./fonts/commissioner.woff2") format("woff2");
+}
 
 :root {
-  --background: #fff7ed;
-  --surface: #ffffff;
-  --foreground: #0a0a0a;
-  --muted: #525252;
-  --line: #fed7aa;
-  --hover: #ffedd5;
+  --font: Commissioner;
+  color-scheme: dark;
+  --background: #14100e;
+  --surface: #1f1916;
+  --foreground: #fff1e0;
+  --foreground-hover: #e6d8c8;
+  --muted: #bfae9f;
+  --line: #44352c;
+  --field: #7d6556;
+  --hover: #2c221d;
   --accent: #b3261e;
+  --mark: #e0483b;
+  --danger: #ff8f80;
   --control: 40px;
 }
 
@@ -32,7 +43,7 @@ body {
   background: var(--background);
   color: var(--foreground);
   font:
-    500 14px/20px "Manrope Variable",
+    450 14px/20px var(--font),
     system-ui;
   cursor: default;
   -webkit-user-select: none;
@@ -49,13 +60,13 @@ dd {
 
 h1 {
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 24px;
 }
 
 h2 {
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* Screens */
@@ -169,11 +180,11 @@ footer .icon-button:last-child {
 }
 
 .brand {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .brand .muted {
-  font-weight: 500;
+  font-weight: 450;
 }
 
 .about {
@@ -221,7 +232,7 @@ button:disabled {
   min-height: var(--control);
   padding: 8px 16px;
   border-radius: 10px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .primary {
@@ -230,7 +241,7 @@ button:disabled {
 }
 
 .primary:hover {
-  background: #262626;
+  background: var(--foreground-hover);
 }
 
 .primary.danger {
@@ -239,7 +250,7 @@ button:disabled {
 }
 
 .secondary {
-  border: 1px solid var(--line);
+  border: 1px solid var(--field);
   background: var(--surface);
 }
 
@@ -261,7 +272,7 @@ button:disabled {
 }
 
 .danger {
-  color: var(--accent);
+  color: var(--danger);
 }
 
 .icon-button {
@@ -281,7 +292,7 @@ button:disabled {
 }
 
 .icon-button.filled:hover {
-  background: #262626;
+  background: var(--foreground-hover);
 }
 
 .icon-button:disabled:hover {
@@ -295,7 +306,7 @@ button:disabled {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--mark);
   content: "";
 }
 
@@ -319,7 +330,7 @@ button:disabled {
 kbd {
   margin-left: 4px;
   font: inherit;
-  font-weight: 500;
+  font-weight: 450;
   opacity: 0.65;
 }
 
@@ -353,7 +364,7 @@ textarea {
   width: 100%;
   min-height: var(--control);
   padding: 9px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field);
   border-radius: 10px;
   outline: none;
   background: var(--surface);
@@ -361,6 +372,10 @@ textarea {
   font: inherit;
   -webkit-user-select: text;
   user-select: text;
+}
+
+#entry-password[type="text"] {
+  font-family: ui-monospace, monospace;
 }
 
 input:focus,
@@ -401,6 +416,50 @@ textarea:focus {
 
 .row .link {
   padding: 0 8px;
+}
+
+.field > .small {
+  text-align: left;
+}
+
+.hint {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--hover);
+  overflow-wrap: anywhere;
+  text-align: left;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.generator {
+  gap: 8px;
+  margin: 0 0 0 -8px;
+}
+
+#lengths {
+  display: flex;
+  gap: 4px;
+}
+
+#lengths button {
+  min-width: 36px;
+  height: 28px;
+  border: 1px solid var(--field);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#lengths button:hover {
+  background: var(--hover);
+}
+
+#lengths button[aria-pressed="true"] {
+  border-color: var(--foreground);
+  background: var(--foreground);
+  color: var(--background);
 }
 
 #editor form {
@@ -481,7 +540,7 @@ textarea {
 }
 
 .list li:hover {
-  background: rgb(255 237 213 / 50%);
+  background: rgb(44 34 29 / 50%);
 }
 
 .list li[aria-selected="true"] {
@@ -501,7 +560,7 @@ textarea {
 }
 
 .list p:first-child {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .list .muted {
@@ -518,7 +577,7 @@ textarea {
   border-radius: 10px;
   background: var(--surface);
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 [aria-selected="true"] .tile {
@@ -543,7 +602,7 @@ textarea {
 
 .list li.target,
 #files.target {
-  outline: 2px dashed var(--accent);
+  outline: 2px dashed var(--mark);
   outline-offset: -2px;
 }
 
@@ -575,7 +634,7 @@ textarea {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
-  box-shadow: 0 8px 24px rgb(10 10 10 / 12%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 50%);
 }
 
 #menu button,

@@ -5,7 +5,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { version } from "../package.json";
-import { generatePassword } from "./generator";
+import {
+  generatePassword,
+  type Length,
+  LENGTHS,
+  loadLength,
+  saveLength,
+} from "./generator";
+import { revealsPassword } from "./hint";
 
 /** Entry in the list, without its password and notes. */
 interface Entry {
@@ -151,6 +158,17 @@ const menu = find("menu");
 const menuButton = find("menu-button");
 const entryPassword = field("entry-password");
 
+/** Buttons that generate a password of each length. */
+const lengthButtons = LENGTHS.map((length, index) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.tabIndex = 0;
+  button.textContent = String(length);
+  button.title = `⌥${index + 1}`;
+  button.addEventListener("click", () => generate(length));
+  return button;
+});
+
 /** Fields of the entry form by the names of the fields of an entry. */
 const ENTRY_FIELDS = {
   name: field("entry-name"),
@@ -261,6 +279,36 @@ function showMessage(message: Message) {
   show("message", action);
 }
 
+/** Shows the button that reveals a hint, or hides it if there is no hint. */
+function setHint(id: string, hint: string | null) {
+  find(`${id}-show`).hidden = !hint;
+  find(id).hidden = true;
+  find(id).textContent = hint;
+}
+
+/**
+ * Loads the hint of a master password for the current screen.
+ *
+ * - asks the given vault for its hint
+ * - keeps the known hint if the vault is not available or has none
+ */
+async function loadHint(id: string, source: "computer" | "linked" | "account") {
+  const current = screen;
+  const hint = await invoke<string | null>("get_hint", { source }).catch(
+    () => null,
+  );
+  if (hint && screen === current && find(id).textContent !== hint) {
+    setHint(id, hint);
+  }
+}
+
+/** Shows a hint instead of its button. */
+function revealHint(id: string, input: HTMLInputElement) {
+  find(`${id}-show`).hidden = true;
+  find(id).hidden = false;
+  input.focus();
+}
+
 /** Opens the screen with the master password and forgets the entries. */
 function showLocked() {
   isOpen = false;
@@ -272,6 +320,8 @@ function showLocked() {
   find("files-title").textContent = "";
   search.value = "";
   show("locked", password);
+  setHint("hint", null);
+  void loadHint("hint", "computer").then(() => loadHint("hint", "linked"));
 }
 
 /** Opens the list of the entries. */
@@ -376,6 +426,8 @@ async function sync() {
 function showJoin() {
   setStatus("");
   show("join", field("account-password"));
+  setHint("account-hint", null);
+  void loadHint("account-hint", "account");
 }
 
 /** Signs in through the browser and synchronizes the vault. */
@@ -506,9 +558,19 @@ function setReveal(isVisible: boolean) {
   find("reveal").innerHTML = `${isVisible ? "Hide" : "Show"} <kbd>⌥V</kbd>`;
 }
 
-/** Puts a new password into the form. */
-function generate() {
-  entryPassword.value = generatePassword();
+/** Draws the lengths of a generated password and marks the chosen one. */
+function renderLengths() {
+  const chosen = loadLength();
+  for (const [index, button] of lengthButtons.entries()) {
+    button.ariaPressed = String(LENGTHS[index] === chosen);
+  }
+}
+
+/** Remembers the length and puts a new password of this length into the form. */
+function generate(length: Length = loadLength()) {
+  saveLength(length);
+  renderLengths();
+  entryPassword.value = generatePassword(length);
   setReveal(true);
 }
 
@@ -956,14 +1018,18 @@ async function lock() {
 /**
  * Connects a form to an action.
  *
- * - checks that the repeated password is the same
+ * - checks that the repeated password is the same and that the hint does not reveal it
  * - blocks the button during the action
  * - selects the first field after an error
  */
 function onSubmit(
   id: string,
   run: () => Promise<void>,
-  repeated?: [HTMLInputElement, HTMLInputElement],
+  chosen?: [
+    next: HTMLInputElement,
+    repeated: HTMLInputElement,
+    hint: HTMLInputElement,
+  ],
 ) {
   const form = find<HTMLFormElement>(id);
   const button = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
@@ -972,10 +1038,18 @@ function onSubmit(
     if (button.disabled) {
       return;
     }
-    if (repeated && repeated[0].value !== repeated[1].value) {
-      setStatus("The passwords do not match", "error");
-      repeated[1].select();
-      return;
+    if (chosen) {
+      const [next, repeated, hint] = chosen;
+      if (next.value !== repeated.value) {
+        setStatus("The passwords do not match", "error");
+        repeated.select();
+        return;
+      }
+      if (revealsPassword(hint.value, next.value)) {
+        setStatus("The hint contains a part of the password", "error");
+        hint.select();
+        return;
+      }
     }
     button.disabled = true;
     setStatus("Please wait…", "running");
@@ -995,10 +1069,14 @@ onSubmit("unlock-form", async () => {
 onSubmit(
   "create-form",
   async () => {
-    const input = field("new-password");
-    openVault(await invoke("create", { password: input.value }));
+    openVault(
+      await invoke("create", {
+        password: field("new-password").value,
+        hint: field("new-hint").value,
+      }),
+    );
   },
-  [field("new-password"), field("new-password-again")],
+  [field("new-password"), field("new-password-again"), field("new-hint")],
 );
 onSubmit("join-form", async () => {
   const input = field("account-password");
@@ -1010,11 +1088,12 @@ onSubmit(
     await invoke("change_password", {
       current: field("current-password").value,
       next: field("next-password").value,
+      hint: field("next-hint").value,
     });
     showList();
     setStatus("The master password is changed");
   },
-  [field("next-password"), field("next-password-again")],
+  [field("next-password"), field("next-password-again"), field("next-hint")],
 );
 onSubmit("editor-form", saveEntry);
 
@@ -1120,7 +1199,10 @@ const COMMANDS: Record<string, () => Promise<void> | void> = {
 
 /** Actions of the keys with Option in the form of an entry. */
 const FORM_KEYS: Record<string, () => void> = {
-  KeyG: generate,
+  KeyG: () => generate(),
+  Digit1: () => generate(LENGTHS[0]),
+  Digit2: () => generate(LENGTHS[1]),
+  Digit3: () => generate(LENGTHS[2]),
   KeyV: () => setReveal(entryPassword.type === "password"),
 };
 
@@ -1192,6 +1274,10 @@ document.addEventListener("pointerdown", ({ target }) => {
 find("version").textContent = version;
 onClick("message-action", () => runMessageAction());
 onClick("message-other", () => runMessageOther());
+onClick("hint-show", () => revealHint("hint", password));
+onClick("account-hint-show", () =>
+  revealHint("account-hint", field("account-password")),
+);
 onClick("forget", () => forgetVault(showLocked));
 onClick("delete-vault", () => forgetVault(showList));
 onClick("add", addEntry);
@@ -1220,7 +1306,9 @@ onClick("account", toggleAccount);
 onClick("change-password", changePassword);
 onClick("website", () => invoke("open_website"));
 onClick("reveal", FORM_KEYS.KeyV);
-onClick("generate", generate);
+onClick("generate", () => generate());
+find("lengths").append(...lengthButtons);
+renderLengths();
 onClick("update", installUpdate);
 for (const id of [
   "create-cancel",
@@ -1267,6 +1355,12 @@ void listen<{ position: Position }>("tauri://drag-over", ({ payload }) =>
   markTarget(payload.position),
 );
 void listen("tauri://drag-leave", () => markTarget(null));
+void listen("vault-changed", () =>
+  attempt(async () => {
+    showEntries(await invoke<Summary>("get_summary"));
+    void sync();
+  }),
+);
 void listen("update", checkUpdate);
 void attempt(checkUpdate);
 void attempt(start);
