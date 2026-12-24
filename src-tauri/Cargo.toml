@@ -19,16 +19,27 @@ base64 = "0.23"
 core-foundation = "0.10"
 getrandom = "0.4"
 libc = "0.2"
+objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = [
   "std",
+  "libc",
+  "NSAlert",
+  "NSApplication",
+  "NSButton",
+  "NSControl",
   "NSPasteboard",
+  "NSResponder",
+  "NSRunningApplication",
+  "NSView",
 ] }
 objc2-foundation = { version = "0.3", default-features = false, features = [
   "std",
+  "NSError",
   "NSFileManager",
   "NSString",
   "NSURL",
 ] }
+plist = "1"
 psl = "2"
 security-framework = "3"
 serde = { version = "1", features = ["derive"] }

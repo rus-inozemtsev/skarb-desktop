@@ -13,6 +13,7 @@ mod config;
 mod crypto;
 mod error;
 mod http;
+mod installer;
 mod keychain;
 mod native_host;
 mod peer;
@@ -45,6 +46,9 @@ const IDLE_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 const WINDOW_STATE: StateFlags = StateFlags::SIZE
     .union(StateFlags::POSITION)
     .union(StateFlags::MAXIMIZED);
+
+/// Language of the messages about the installation.
+const LANGUAGE: &str = "en";
 
 /// Event that tells the window that the vault was locked.
 const LOCKED_EVENT: &str = "locked";
@@ -133,6 +137,9 @@ fn main() {
             commands::install_update,
         ])
         .setup(|app| {
+            if installer::move_to_applications(app.handle(), LANGUAGE) {
+                exit(0);
+            }
             store::set_directory(tauri::Manager::path(app).app_data_dir()?);
             watch_activity(app.handle().clone());
             updates::watch(app.handle().clone());
@@ -151,6 +158,7 @@ fn main() {
             if let Err(error) = registration {
                 eprintln!("Global shortcut {shortcut} is not available: {error}");
             }
+            installer::offer_removal(app.handle(), LANGUAGE);
             Ok(())
         })
         .on_window_event(|window, event| match event {

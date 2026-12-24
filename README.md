@@ -43,6 +43,10 @@ Everything works from the keyboard:
 - A copied password leaves the clipboard after a delay and when the app quits, unless the clipboard has changed.
 - The vault locks after a period without activity and when the app quits.
 
+## Installation
+
+The app offers to move itself to Applications when it runs from the disk image. After that it offers to move the disk image to the Trash. After a refusal it does not ask again.
+
 ## Browser extension
 
 [Skarb for Chrome and Safari](https://github.com/rus-inozemtsev/skarb-extension) fills in logins and saves new passwords when the user clicks its icon. The extension for Safari is inside the app: turn it on in Settings → Extensions of Safari. For Chrome the app writes its address to `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/by.plotno.skarb.json` when it starts.
