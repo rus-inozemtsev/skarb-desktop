@@ -471,7 +471,7 @@ pub fn find_hint(source: HintSource) -> Result<Option<String>, AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{clipboard, crypto::Entry, session::EntryVersion};
+    use crate::{account::ACCOUNT, clipboard, crypto::Entry, session::EntryVersion};
 
     fn entry(name: &str) -> Entry {
         Entry {
@@ -953,7 +953,7 @@ mod tests {
         // Both computers change the same entry and add their own.
         rename("Bank", "Bank B");
         session::save_entry(None, &entry("Only B")).unwrap();
-        account::expire_access_token();
+        ACCOUNT.expire_access_token(&account::access_token().unwrap());
         sync().unwrap();
         use_computer("a");
         unlock(OTHER_PASSWORD).unwrap();

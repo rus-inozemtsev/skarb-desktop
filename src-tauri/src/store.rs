@@ -23,9 +23,6 @@ const FILE: &str = "vault.json";
 /// Name of the file with the name and the email of the signed-in user.
 const PROFILE_FILE: &str = "profile.json";
 
-/// Name of the file with the settings. It stays when the vault is deleted.
-const SETTINGS_FILE: &str = "settings.json";
-
 /// Name of the empty file that tells the next launch to show the window.
 const RESTART_FILE: &str = "restart";
 
@@ -76,12 +73,6 @@ pub struct LocalFile {
     pub info: String,
     /// Whether the account does not have the file yet.
     pub is_new: bool,
-}
-
-/// Contents of the file with the settings.
-#[derive(Serialize, Deserialize)]
-struct Settings {
-    shortcut: String,
 }
 
 /// Contents of the file with the vault. All entries are encrypted.
@@ -232,21 +223,6 @@ pub fn load_profile() -> Result<Option<Profile>, AppError> {
 /// Writes the profile of the signed-in user.
 pub fn save_profile(profile: &Profile) -> Result<(), AppError> {
     write_json(PROFILE_FILE, profile)
-}
-
-/// Reads the global shortcut that the user has chosen, or returns nothing if there is none.
-pub fn load_shortcut() -> Result<Option<String>, AppError> {
-    Ok(read_json::<Settings>(SETTINGS_FILE)?.map(|settings| settings.shortcut))
-}
-
-/// Writes the global shortcut that the user has chosen.
-pub fn save_shortcut(shortcut: &str) -> Result<(), AppError> {
-    write_json(
-        SETTINGS_FILE,
-        &Settings {
-            shortcut: shortcut.to_owned(),
-        },
-    )
 }
 
 /// Records that the app restarts itself.

@@ -75,7 +75,7 @@ The master password of a vault in an account is changed on the website.
 
 - The [encryption](https://github.com/rus-inozemtsev/skarb#encryption) is the same as on the website. It is in `src-tauri/src/crypto.rs`, with the `argon2` and `aes-gcm` crates of [RustCrypto](https://github.com/RustCrypto).
 - The master password never leaves the app. The decrypted passwords stay in the Rust process. The window receives names, addresses and logins, the names of the files, and the password and the notes of one entry while its form is open. It never receives the contents or the paths of files.
-- The app signs in with OAuth and PKCE. The refresh token is in the keychain. It gives access only to encrypted data and to the hint of the master password.
+- The app signs in with OAuth and PKCE. The refresh token is in the keychain. It gives access only to encrypted data and to the hint of the master password. The sign-in, the global shortcut and the installation come from [plotno-desktop](https://github.com/rus-inozemtsev/plotno-desktop), which all apps share.
 - A copied password is marked as concealed, so clipboard managers that support [nspasteboard.org](https://nspasteboard.org) do not save it.
 - The app answers the browser extension through a socket in its group container. It accepts only programs with its own signature. The executable that Chrome starts answers only to Google Chrome and to the identifier of the extension.
 - An extension receives the entries of the site that is open, without passwords, and the password of the entry that the user chooses. The app compares the registrable domains itself, see `src-tauri/src/sites.rs`.

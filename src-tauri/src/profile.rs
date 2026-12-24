@@ -1,5 +1,6 @@
 //! Name and email of the signed-in user and the time of the latest synchronization.
 //!
+//! @see https://github.com/rus-inozemtsev/plotno-desktop
 //! @see https://openid.net/specs/openid-connect-core-1_0.html#UserInfo
 //! @see https://better-auth.com/docs/plugins/oauth-provider
 
@@ -8,10 +9,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    account,
-    config::{AUTH_URL, SKARB_URL},
+    account::{self, ACCOUNT},
+    config::SKARB_URL,
     error::AppError,
-    http::{CLIENT, convert_error},
     store,
 };
 
@@ -42,20 +42,6 @@ pub struct SyncInfo {
     synced_at: Option<u64>,
 }
 
-/// Requests the name and the email of the signed-in user.
-fn load_user() -> Result<User, AppError> {
-    let token = account::access_token()?;
-    let mut answer = CLIENT
-        .get(format!("{AUTH_URL}/oauth2/userinfo"))
-        .header("authorization", format!("Bearer {token}"))
-        .call()
-        .map_err(convert_error)?;
-    match answer.status().as_u16() {
-        200 => answer.body_mut().read_json().map_err(convert_error),
-        status => Err(AppError::Failed(format!("userinfo status {status}"))),
-    }
-}
-
 /// Saves the name and the email of the signed-in user if this computer does not have them.
 ///
 /// - saves an empty profile if the request fails, so that the next synchronization repeats it
@@ -64,7 +50,7 @@ pub fn update() -> Result<(), AppError> {
     if profile.user.email.is_some() {
         return Ok(());
     }
-    match load_user() {
+    match ACCOUNT.request_profile() {
         Ok(user) => profile.user = user,
         Err(error) => eprintln!("Failed to load the name of the user: {error:?}"),
     }

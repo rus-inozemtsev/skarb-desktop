@@ -1,8 +1,10 @@
+//! @see https://github.com/rus-inozemtsev/plotno-desktop
 //! @see https://doc.rust-lang.org/std/fmt/trait.Display.html
 //! @see https://v2.tauri.app/develop/calling-rust/#error-handling
 
 use std::fmt;
 
+use plotno_desktop::{error::Error, shortcuts};
 use serde::{Serialize, Serializer};
 
 /// Reason why an action failed.
@@ -79,6 +81,33 @@ impl AppError {
             Self::ShortcutNotAllowed => "shortcut_not_allowed",
             Self::ShortcutTaken => "shortcut_taken",
             Self::Failed(_) => "failed",
+        }
+    }
+}
+
+impl From<Error> for AppError {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::SignedOut => Self::SignedOut,
+            Error::SignInCancelled => Self::SignInCancelled,
+            Error::Offline => Self::Offline,
+            Error::Failed(details) => Self::Failed(details),
+        }
+    }
+}
+
+impl From<ureq::Error> for AppError {
+    fn from(error: ureq::Error) -> Self {
+        Error::from(error).into()
+    }
+}
+
+impl From<shortcuts::Error> for AppError {
+    fn from(error: shortcuts::Error) -> Self {
+        match error {
+            shortcuts::Error::NotAllowed => Self::ShortcutNotAllowed,
+            shortcuts::Error::Taken | shortcuts::Error::UsedByAction => Self::ShortcutTaken,
+            shortcuts::Error::Failed(details) => Self::Failed(details),
         }
     }
 }

@@ -1,4 +1,4 @@
-//! @see https://v2.tauri.app/plugin/global-shortcut/
+//! @see https://github.com/rus-inozemtsev/plotno-desktop
 //! @see https://v2.tauri.app/plugin/autostart/
 //! @see https://v2.tauri.app/plugin/window-state/
 //! @see https://docs.rs/tauri/latest/tauri/enum.RunEvent.html
@@ -7,15 +7,11 @@
 
 mod account;
 mod bridge;
-mod callback;
 mod clipboard;
 mod commands;
 mod config;
 mod crypto;
 mod error;
-mod http;
-mod installer;
-mod keychain;
 mod menu;
 mod native_host;
 mod peer;
@@ -35,6 +31,7 @@ use std::{
     time::Duration,
 };
 
+use plotno_desktop::installer;
 use tauri::{AppHandle, DragDropEvent, Emitter, RESTART_EXIT_CODE, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_window_state::StateFlags;
@@ -49,7 +46,7 @@ const WINDOW_STATE: StateFlags = StateFlags::SIZE
     .union(StateFlags::POSITION)
     .union(StateFlags::MAXIMIZED);
 
-/// Language of the messages about the installation and the updates.
+/// Language of the messages about the sign-in, the installation and the updates.
 const LANGUAGE: &str = "en";
 
 /// Argument of the launch at login. With it, the window stays hidden unless the app restarts itself.
@@ -104,7 +101,6 @@ fn main() {
     plotno_updater::attach(tauri::Builder::default(), UPDATES)
         .menu(menu::create)
         .on_menu_event(menu::handle)
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             Some(vec![LOGIN_ARGUMENT]),
@@ -159,7 +155,7 @@ fn main() {
             if let Err(error) = native_host::register() {
                 eprintln!("Failed to register the app in Chrome: {error:?}");
             }
-            settings::start(app.handle());
+            settings::start(app.handle())?;
             let is_restarted = store::take_restart();
             if !is_restarted && env::args().any(|argument| argument == LOGIN_ARGUMENT) {
                 return Ok(());

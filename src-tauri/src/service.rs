@@ -1,8 +1,10 @@
+//! @see https://github.com/rus-inozemtsev/plotno-desktop
 //! @see https://github.com/rus-inozemtsev/skarb#api
 //! @see https://docs.rs/ureq/latest/ureq/struct.Agent.html#method.run
 
 use std::time::Duration;
 
+use plotno_desktop::http::CLIENT;
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use ureq::{
@@ -11,15 +13,17 @@ use ureq::{
 };
 
 use crate::{
-    account,
+    account::{self, ACCOUNT},
     config::SKARB_URL,
     crypto::Vault,
     error::AppError,
-    http::{CLIENT, FILE_TIMEOUT, convert_error},
 };
 
 /// Largest accepted size of an answer, in bytes.
 const MAX_ANSWER: u64 = 512 * 1024 * 1024;
+
+/// Longest duration of a request that transfers a file.
+const FILE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
 /// Longest time until the start of an answer to a request without a body.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(20);
@@ -72,14 +76,18 @@ struct ErrorAnswer {
     error: String,
 }
 
-/// Sends a request with the access token.
-fn send(method: &Method, path: &str, content: &Content) -> Result<Response<Body>, AppError> {
-    let token = account::access_token()?;
+/// Sends a request with an access token.
+fn send(
+    token: &str,
+    method: &Method,
+    path: &str,
+    content: &Content,
+) -> Result<Response<Body>, AppError> {
     let request = Request::builder()
         .method(method)
         .uri(format!("{SKARB_URL}{path}"))
         .header("authorization", format!("Bearer {token}"));
-    match content {
+    let answer = match content {
         Content::Json(body) => {
             let request = request
                 .header("content-type", "application/json")
@@ -108,8 +116,8 @@ fn send(method: &Method, path: &str, content: &Content) -> Result<Response<Body>
                 .build();
             CLIENT.run(request)
         }
-    }
-    .map_err(convert_error)
+    };
+    Ok(answer?)
 }
 
 /// Sends a request to the service.
@@ -117,10 +125,11 @@ fn send(method: &Method, path: &str, content: &Content) -> Result<Response<Body>
 /// - repeats it with a new access token if the service rejects the current one
 /// - returns the answer with its status
 fn call(method: Method, path: &str, content: &Content) -> Result<(u16, Response<Body>), AppError> {
-    let mut answer = send(&method, path, content)?;
+    let token = account::access_token()?;
+    let mut answer = send(&token, &method, path, content)?;
     if answer.status().as_u16() == 401 {
-        account::expire_access_token();
-        answer = send(&method, path, content)?;
+        ACCOUNT.expire_access_token(&token);
+        answer = send(&account::access_token()?, &method, path, content)?;
     }
     match answer.status().as_u16() {
         401 => Err(AppError::SignedOut),
@@ -130,12 +139,11 @@ fn call(method: Method, path: &str, content: &Content) -> Result<(u16, Response<
 
 /// Decodes an answer.
 fn read<T: DeserializeOwned>(answer: &mut Response<Body>) -> Result<T, AppError> {
-    answer
+    Ok(answer
         .body_mut()
         .with_config()
         .limit(MAX_ANSWER)
-        .read_json()
-        .map_err(convert_error)
+        .read_json()?)
 }
 
 /// Describes an unexpected status of an answer.
@@ -232,7 +240,7 @@ pub fn load_file(id: &str) -> Result<Option<Vec<u8>>, AppError> {
             .limit(MAX_ANSWER)
             .read_to_vec()
             .map(Some)
-            .map_err(convert_error),
+            .map_err(Into::into),
         (404, _) => Ok(None),
         (status, _) => Err(unexpected(&path, status)),
     }
