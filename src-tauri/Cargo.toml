@@ -1,6 +1,6 @@
 [package]
 name = "skarb"
-version = "0.7.0"
+version = "0.7.1"
 description = "Password manager that encrypts entries on this computer"
 license = "LicenseRef-PolyForm-Strict-1.0.0-with-additional-permissions"
 edition = "2024"
