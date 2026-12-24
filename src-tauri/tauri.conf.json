@@ -21,7 +21,8 @@
         "hiddenTitle": true,
         "trafficLightPosition": { "x": 16, "y": 24 },
         "backgroundColor": "#0c0a09",
-        "theme": "Dark"
+        "theme": "Dark",
+        "visible": false
       }
     ],
     "security": {

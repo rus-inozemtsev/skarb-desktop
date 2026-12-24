@@ -9,7 +9,7 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
 use crate::{crypto::Vault, error::AppError, profile::Profile};
@@ -22,6 +22,9 @@ const FILE: &str = "vault.json";
 
 /// Name of the file with the name and the email of the signed-in user.
 const PROFILE_FILE: &str = "profile.json";
+
+/// Name of the file with the settings. It stays when the vault is deleted.
+const SETTINGS_FILE: &str = "settings.json";
 
 /// Name of the copy that keeps damaged entries when the key of the vault changes.
 const BACKUP_FILE: &str = "vault.backup.json";
@@ -70,6 +73,12 @@ pub struct LocalFile {
     pub info: String,
     /// Whether the account does not have the file yet.
     pub is_new: bool,
+}
+
+/// Contents of the file with the settings.
+#[derive(Serialize, Deserialize)]
+struct Settings {
+    shortcut: String,
 }
 
 /// Contents of the file with the vault. All entries are encrypted.
@@ -192,13 +201,12 @@ fn write_file(target: &Path, bytes: &[u8]) -> Result<(), AppError> {
 
 /// Writes the vault.
 pub fn save(store: &Store) -> Result<(), AppError> {
-    let bytes = serde_json::to_vec(store).map_err(AppError::other)?;
-    write_file(&path(FILE)?, &bytes)
+    write_json(FILE, store)
 }
 
-/// Reads the profile of the signed-in user, or returns nothing if there is none.
-pub fn load_profile() -> Result<Option<Profile>, AppError> {
-    match fs::read(path(PROFILE_FILE)?) {
+/// Reads a file with data in JSON, or returns nothing if there is no file.
+fn read_json<T: DeserializeOwned>(name: &str) -> Result<Option<T>, AppError> {
+    match fs::read(path(name)?) {
         Ok(bytes) => serde_json::from_slice(&bytes)
             .map(Some)
             .map_err(AppError::other),
@@ -207,10 +215,35 @@ pub fn load_profile() -> Result<Option<Profile>, AppError> {
     }
 }
 
+/// Writes data in JSON to a file.
+fn write_json(name: &str, data: &impl Serialize) -> Result<(), AppError> {
+    let bytes = serde_json::to_vec(data).map_err(AppError::other)?;
+    write_file(&path(name)?, &bytes)
+}
+
+/// Reads the profile of the signed-in user, or returns nothing if there is none.
+pub fn load_profile() -> Result<Option<Profile>, AppError> {
+    read_json(PROFILE_FILE)
+}
+
 /// Writes the profile of the signed-in user.
 pub fn save_profile(profile: &Profile) -> Result<(), AppError> {
-    let bytes = serde_json::to_vec(profile).map_err(AppError::other)?;
-    write_file(&path(PROFILE_FILE)?, &bytes)
+    write_json(PROFILE_FILE, profile)
+}
+
+/// Reads the global shortcut that the user has chosen, or returns nothing if there is none.
+pub fn load_shortcut() -> Result<Option<String>, AppError> {
+    Ok(read_json::<Settings>(SETTINGS_FILE)?.map(|settings| settings.shortcut))
+}
+
+/// Writes the global shortcut that the user has chosen.
+pub fn save_shortcut(shortcut: &str) -> Result<(), AppError> {
+    write_json(
+        SETTINGS_FILE,
+        &Settings {
+            shortcut: shortcut.to_owned(),
+        },
+    )
 }
 
 /// Deletes the profile of the user.

@@ -42,6 +42,10 @@ pub enum AppError {
     Offline,
     /// The app does not answer the browser extension, because it is closed.
     NotRunning,
+    /// The global shortcut has too few modifier keys or an unsuitable key.
+    ShortcutNotAllowed,
+    /// Another app uses the global shortcut.
+    ShortcutTaken,
     /// Any other failure, with its description.
     Failed(String),
 }
@@ -72,6 +76,8 @@ impl AppError {
             Self::UnknownScheme => "unknown_scheme",
             Self::Offline => "offline",
             Self::NotRunning => "not_running",
+            Self::ShortcutNotAllowed => "shortcut_not_allowed",
+            Self::ShortcutTaken => "shortcut_taken",
             Self::Failed(_) => "failed",
         }
     }

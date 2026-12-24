@@ -1,4 +1,5 @@
 //! @see https://v2.tauri.app/plugin/global-shortcut/
+//! @see https://v2.tauri.app/plugin/autostart/
 //! @see https://v2.tauri.app/plugin/window-state/
 //! @see https://docs.rs/tauri/latest/tauri/enum.RunEvent.html
 //! @see https://docs.rs/tauri/latest/tauri/path/struct.PathResolver.html#method.app_data_dir
@@ -21,21 +22,21 @@ mod peer;
 mod profile;
 mod service;
 mod session;
+mod settings;
 mod sites;
 mod store;
 mod sync;
 mod window;
 
 use std::{
+    env,
     process::{Command, exit},
     thread,
     time::Duration,
 };
 
 use tauri::{AppHandle, DragDropEvent, Emitter, RunEvent, WindowEvent};
-use tauri_plugin_global_shortcut::{
-    Builder, Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
-};
+use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_window_state::StateFlags;
 
 use crate::error::AppError;
@@ -51,6 +52,9 @@ const WINDOW_STATE: StateFlags = StateFlags::SIZE
 /// Language of the messages about the installation and the updates.
 const LANGUAGE: &str = "en";
 
+/// Argument of the launch at login. With it, the window stays hidden.
+const LOGIN_ARGUMENT: &str = "--login";
+
 /// Event that tells the window that the vault was locked.
 const LOCKED_EVENT: &str = "locked";
 
@@ -61,14 +65,6 @@ const UPDATES: plotno_updater::Options = plotno_updater::Options {
     show_window: window::show,
     website: None,
 };
-
-/// Returns the global shortcut that shows and hides the window.
-fn get_shortcut() -> Shortcut {
-    Shortcut::new(
-        Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SUPER),
-        Code::KeyP,
-    )
-}
 
 /// Opens an address in the default browser.
 fn open_url(url: &str) -> Result<(), AppError> {
@@ -108,7 +104,11 @@ fn main() {
     plotno_updater::attach(tauri::Builder::default(), UPDATES)
         .menu(menu::create)
         .on_menu_event(menu::handle)
-        .plugin(Builder::new().build())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec![LOGIN_ARGUMENT]),
+        ))
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_window_state::Builder::new()
@@ -145,6 +145,9 @@ fn main() {
             commands::hide,
             commands::open_website,
             commands::open_docs,
+            settings::get_settings,
+            settings::set_shortcut,
+            settings::set_launch_at_login,
         ])
         .setup(|app| {
             if installer::move_to_applications(app.handle(), LANGUAGE) {
@@ -156,17 +159,11 @@ fn main() {
             if let Err(error) = native_host::register() {
                 eprintln!("Failed to register the app in Chrome: {error:?}");
             }
-            let shortcut = get_shortcut();
-            let registration =
-                app.global_shortcut()
-                    .on_shortcut(shortcut, |app, _shortcut, event| {
-                        if event.state() == ShortcutState::Pressed {
-                            window::toggle(app);
-                        }
-                    });
-            if let Err(error) = registration {
-                eprintln!("Global shortcut {shortcut} is not available: {error}");
+            settings::start(app.handle());
+            if env::args().any(|argument| argument == LOGIN_ARGUMENT) {
+                return Ok(());
             }
+            window::show(app.handle());
             installer::offer_removal(app.handle(), LANGUAGE);
             Ok(())
         })
