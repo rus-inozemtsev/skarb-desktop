@@ -78,7 +78,7 @@ The master password of a vault in an account is changed on the website.
 - A copied password is marked as concealed, so clipboard managers that support [nspasteboard.org](https://nspasteboard.org) do not save it.
 - The app answers the browser extension through a socket in its group container. It accepts only programs with its own signature. The executable that Chrome starts answers only to Google Chrome and to the identifier of the extension.
 - An extension receives the entries of the site that is open, without passwords, and the password of the entry that the user chooses. The app compares the registrable domains itself, see `src-tauri/src/sites.rs`.
-- Without a sign-in the app sends only requests for updates. At launch and every few hours it asks GitHub for the number of the latest version. The requests contain nothing about the vault.
+- Without a sign-in the app sends only requests for updates. At launch, every hour and when the window gets the focus after that time, [plotno-updater](https://github.com/rus-inozemtsev/plotno-updater) asks GitHub for the number of the latest version. The requests contain nothing about the vault.
 - An update is installed only when the user asks for it, and only if it is signed with the key of the developer.
 
 ## Development

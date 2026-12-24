@@ -11,7 +11,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Window};
 
 /// Label of the only window.
-const LABEL: &str = "main";
+pub const LABEL: &str = "main";
 
 /// Event that tells the window that files were dropped on it.
 const DROP_EVENT: &str = "files-dropped";

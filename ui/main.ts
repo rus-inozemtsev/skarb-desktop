@@ -171,8 +171,6 @@ let syncCode = "";
 let isSyncing = false;
 let isSyncNeeded = false;
 let edited: { id: string; version: string } | null = null;
-let newVersion: string | null = null;
-let isInstalling = false;
 let files: AttachedFile[] = [];
 let selectedFileId: string | null = null;
 let openEntry: Entry | null = null;
@@ -267,33 +265,13 @@ function handleMenuKey(event: KeyboardEvent) {
   items[(index + step) % items.length]?.focus();
 }
 
-/** Shows the button that installs the new version, except next to an open form. */
-function showUpdate() {
-  const button = find("update");
-  button.hidden = !newVersion || screen === "editor";
-  button.innerHTML = "Install the update <kbd>⌘U</kbd>";
-  button.title = `Version ${newVersion}`;
-}
-
-/** Finds out whether there is a new version. */
-async function checkUpdate() {
-  newVersion = await invoke<string | null>("get_update");
-  showUpdate();
-}
-
-/** Installs the new version and restarts the app. */
-async function installUpdate() {
-  if (find("update").hidden || isInstalling) {
-    return;
+/** Returns true if the app can restart. An open form has to be saved or closed first. */
+async function prepareRestart() {
+  if (screen !== "editor") {
+    return true;
   }
-  isInstalling = true;
-  setStatus("Installing the update. The app will restart.", "running");
-  try {
-    await invoke("install_update");
-    setStatus("");
-  } finally {
-    isInstalling = false;
-  }
+  setStatus("Save or cancel the entry first: the app will restart.", "error");
+  return false;
 }
 
 /** Erases the forms with secrets. */
@@ -313,7 +291,6 @@ function show(next: Screen, focused?: HTMLElement) {
     find(id).hidden = id !== next;
   }
   find("menu-box").hidden = next !== "open";
-  showUpdate();
   focused?.focus();
 }
 
@@ -1400,7 +1377,6 @@ const FORM_KEYS: Record<string, () => void> = {
  * Handles the keys that work on every screen.
  *
  * - skips keys that the list has handled
- * - installs the new version with Command and U, also with Shift
  * - runs the action of a key with Command, or with Shift and Command, if the vault is open
  * - undoes a deletion with Command and Z outside a filled field
  * - runs the action of a key with Option in the form
@@ -1421,10 +1397,7 @@ function handleKey(event: KeyboardEvent) {
   const command = (event.shiftKey ? SHIFT_COMMANDS : COMMANDS)[event.code];
   const formKey = FORM_KEYS[event.code];
   const plainKey = PLAIN_KEYS[event.code];
-  if (isCommand && event.code === "KeyU") {
-    event.preventDefault();
-    void attempt(installUpdate);
-  } else if (isCommand && event.code === "KeyZ" && deletion) {
+  if (isCommand && event.code === "KeyZ" && deletion) {
     if (!event.shiftKey && !isTyping(event)) {
       event.preventDefault();
       void attempt(undoDeletion);
@@ -1514,7 +1487,7 @@ onClick("reveal", FORM_KEYS.KeyV);
 onClick("generate", () => generate());
 find("lengths").append(...lengthButtons);
 renderLengths();
-onClick("update", installUpdate);
+onClick("check-updates", () => invoke("plugin:plotno-updater|check"));
 for (const id of [
   "create-cancel",
   "join-cancel",
@@ -1587,6 +1560,10 @@ void listen("vault-changed", () =>
     void sync();
   }),
 );
-void listen("update", checkUpdate);
-void attempt(checkUpdate);
+window.addEventListener("plotno-updater:before-restart", (event) => {
+  const { detail } = event as CustomEvent<{
+    waitUntil: (task: Promise<boolean>) => void;
+  }>;
+  detail.waitUntil(prepareRestart());
+});
 void attempt(start);

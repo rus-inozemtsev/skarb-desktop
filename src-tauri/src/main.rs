@@ -24,7 +24,6 @@ mod session;
 mod sites;
 mod store;
 mod sync;
-mod updates;
 mod window;
 
 use std::{
@@ -49,11 +48,19 @@ const WINDOW_STATE: StateFlags = StateFlags::SIZE
     .union(StateFlags::POSITION)
     .union(StateFlags::MAXIMIZED);
 
-/// Language of the messages about the installation.
+/// Language of the messages about the installation and the updates.
 const LANGUAGE: &str = "en";
 
 /// Event that tells the window that the vault was locked.
 const LOCKED_EVENT: &str = "locked";
+
+/// Settings of the updates.
+const UPDATES: plotno_updater::Options = plotno_updater::Options {
+    windows: &[window::LABEL],
+    language: || LANGUAGE,
+    show_window: window::show,
+    website: None,
+};
 
 /// Returns the global shortcut that shows and hides the window.
 fn get_shortcut() -> Shortcut {
@@ -98,12 +105,11 @@ fn main() {
         }
         return;
     }
-    tauri::Builder::default()
+    plotno_updater::attach(tauri::Builder::default(), UPDATES)
         .menu(menu::create)
         .on_menu_event(menu::handle)
         .plugin(Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_state_flags(WINDOW_STATE)
@@ -139,8 +145,6 @@ fn main() {
             commands::hide,
             commands::open_website,
             commands::open_docs,
-            commands::get_update,
-            commands::install_update,
         ])
         .setup(|app| {
             if installer::move_to_applications(app.handle(), LANGUAGE) {
@@ -148,7 +152,6 @@ fn main() {
             }
             store::set_directory(tauri::Manager::path(app).app_data_dir()?);
             watch_activity(app.handle().clone());
-            updates::watch(app.handle().clone());
             bridge::start(app.handle().clone());
             if let Err(error) = native_host::register() {
                 eprintln!("Failed to register the app in Chrome: {error:?}");

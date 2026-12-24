@@ -18,7 +18,7 @@ use crate::{
     session::{self, EntryDetails, EntryVersion, FileSummary, MAX_FILE_SIZE, Summary},
     store,
     sync::{self, HintSource},
-    updates, window,
+    window,
 };
 
 type Result<T> = std::result::Result<T, AppError>;
@@ -254,16 +254,4 @@ pub fn open_website() -> Result<()> {
 #[tauri::command(async)]
 pub fn open_docs() -> Result<()> {
     open_url(DOCS_URL)
-}
-
-/// Returns the number of the new version, if one was found.
-#[tauri::command]
-pub fn get_update() -> Option<String> {
-    updates::available()
-}
-
-/// Installs the new version and restarts the app.
-#[tauri::command]
-pub async fn install_update(app: AppHandle) -> Result<()> {
-    updates::install(&app).await
 }

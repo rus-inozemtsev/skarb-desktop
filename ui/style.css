@@ -772,23 +772,6 @@ dl kbd {
 
 /* Messages of the app */
 
-#update {
-  flex: none;
-  padding: 8px 16px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
-}
-
-#update:focus-visible {
-  outline-color: var(--on-accent);
-  outline-offset: -4px;
-}
-
-#update kbd {
-  opacity: 0.85;
-}
-
 #status {
   position: fixed;
   z-index: 2;

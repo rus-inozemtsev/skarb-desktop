@@ -2528,6 +2528,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "plotno-updater"
+version = "0.1.0"
+source = "git+https://github.com/rus-inozemtsev/plotno-updater?tag=v0.1.0#0b1c7f4517d6fc0bfb1efcd6ab64f50a3c05793e"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+ "tauri-plugin-updater",
+]
+
+[[package]]
 name = "png"
 version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3181,6 +3193,7 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "plist",
+ "plotno-updater",
  "psl",
  "security-framework",
  "serde",
@@ -3190,7 +3203,6 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-global-shortcut",
- "tauri-plugin-updater",
  "tauri-plugin-window-state",
  "unicode-normalization",
  "ureq",
