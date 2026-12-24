@@ -245,7 +245,7 @@ fn download_contents(vault: &Vault) -> Result<(), AppError> {
 /// - sends the deletions first, because they free the space of the account
 /// - continues after a change that the account rejected
 /// - stops if there is no connection or the session has ended
-/// - returns the accepted changes with their revisions, and the first error
+/// - returns the accepted changes with their revisions, and the error that stopped it or the first one
 fn send_all(
     mut pushes: Vec<Push>,
     send: impl Fn(&Push) -> Result<Option<u32>, AppError>,
@@ -257,11 +257,11 @@ fn send_all(
         match send(&push) {
             Ok(revision) => accepted.extend(revision.map(|revision| (push, revision))),
             Err(error) => {
-                let is_final = matches!(error, AppError::Offline | AppError::SignedOut);
-                result = result.and(Err(error));
-                if is_final {
+                if matches!(error, AppError::Offline | AppError::SignedOut) {
+                    result = Err(error);
                     break;
                 }
+                result = result.and(Err(error));
             }
         }
     }
@@ -686,6 +686,16 @@ mod tests {
             ["old-item", "old-file", "item", "small"]
         );
         assert!(matches!(result, Err(AppError::StorageFull)));
+    }
+
+    #[test]
+    fn asks_to_sign_in_even_after_a_rejection() {
+        let (_, result) = send_all(sample_pushes(), |push| match push {
+            Push::SaveFile { id, .. } if id == "large" => Err(AppError::StorageFull),
+            Push::SaveFile { .. } => Err(AppError::SignedOut),
+            _ => Ok(Some(1)),
+        });
+        assert!(matches!(result, Err(AppError::SignedOut)));
     }
 
     #[test]

@@ -35,7 +35,7 @@ use std::{
     time::Duration,
 };
 
-use tauri::{AppHandle, DragDropEvent, Emitter, RunEvent, WindowEvent};
+use tauri::{AppHandle, DragDropEvent, Emitter, RESTART_EXIT_CODE, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_window_state::StateFlags;
 
@@ -52,7 +52,7 @@ const WINDOW_STATE: StateFlags = StateFlags::SIZE
 /// Language of the messages about the installation and the updates.
 const LANGUAGE: &str = "en";
 
-/// Argument of the launch at login. With it, the window stays hidden.
+/// Argument of the launch at login. With it, the window stays hidden unless the app restarts itself.
 const LOGIN_ARGUMENT: &str = "--login";
 
 /// Event that tells the window that the vault was locked.
@@ -160,7 +160,8 @@ fn main() {
                 eprintln!("Failed to register the app in Chrome: {error:?}");
             }
             settings::start(app.handle());
-            if env::args().any(|argument| argument == LOGIN_ARGUMENT) {
+            let is_restarted = store::take_restart();
+            if !is_restarted && env::args().any(|argument| argument == LOGIN_ARGUMENT) {
                 return Ok(());
             }
             window::show(app.handle());
@@ -181,6 +182,14 @@ fn main() {
         .expect("error while building tauri application")
         .run(|app, event| match event {
             RunEvent::Reopen { .. } => window::show(app),
+            RunEvent::ExitRequested {
+                code: Some(RESTART_EXIT_CODE),
+                ..
+            } => {
+                if let Err(error) = store::mark_restart() {
+                    eprintln!("Failed to record the restart: {error:?}");
+                }
+            }
             RunEvent::Exit => {
                 session::lock();
                 clipboard::clear_secret();

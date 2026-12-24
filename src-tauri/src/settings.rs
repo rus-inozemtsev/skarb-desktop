@@ -61,7 +61,12 @@ fn parse(text: &str) -> Option<Shortcut> {
         .iter()
         .filter(|(modifier, _)| shortcut.mods.contains(*modifier))
         .count();
-    (modifiers >= MIN_MODIFIERS && key_label(shortcut.key).is_some()).then_some(shortcut)
+    let is_allowed = modifiers >= MIN_MODIFIERS
+        && shortcut
+            .mods
+            .intersects(Modifiers::CONTROL | Modifiers::ALT)
+        && key_label(shortcut.key).is_some();
+    is_allowed.then_some(shortcut)
 }
 
 /// Returns the symbols of a shortcut.
@@ -84,7 +89,20 @@ fn register(app: &AppHandle, shortcut: Shortcut) -> Result<(), Error> {
         })
 }
 
-/// Registers the saved shortcut or the default one.
+/// Updates the path of the app in the item of the launch at login, if it is on.
+fn refresh_launch_at_login(app: &AppHandle) {
+    let launcher = app.autolaunch();
+    if launcher.is_enabled().unwrap_or(false)
+        && let Err(error) = launcher.enable()
+    {
+        eprintln!("Failed to update the launch at login: {error}");
+    }
+}
+
+/// Applies the settings at the start of the app.
+///
+/// - registers the saved shortcut or the default one
+/// - updates the item of the launch at login in a release build
 pub fn start(app: &AppHandle) {
     let saved = store::load_shortcut().unwrap_or_else(|error| {
         eprintln!("Failed to read the settings: {error:?}");
@@ -97,6 +115,9 @@ pub fn start(app: &AppHandle) {
         eprintln!("Global shortcut {shortcut} is not available: {error}");
     }
     *CURRENT.lock().unwrap_or_else(PoisonError::into_inner) = Some(shortcut);
+    if !cfg!(debug_assertions) {
+        refresh_launch_at_login(app);
+    }
 }
 
 /// Returns the state of the settings.
@@ -159,7 +180,8 @@ mod tests {
     #[test]
     fn allows_only_shortcuts_with_two_modifiers_and_a_letter_or_a_digit() {
         assert_eq!(label(default_shortcut()), "⌃⌥⌘P");
-        assert_eq!(label(parse("Shift+Super+Digit5").unwrap()), "⇧⌘5");
+        assert_eq!(label(parse("Alt+Super+Digit5").unwrap()), "⌥⌘5");
+        assert!(parse("Shift+Super+KeyL").is_none());
         assert!(parse("Super+KeyC").is_none());
         assert!(parse("Control+Alt+Escape").is_none());
         assert!(parse("Control+Alt").is_none());

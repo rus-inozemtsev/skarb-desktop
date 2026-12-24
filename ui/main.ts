@@ -125,7 +125,7 @@ type Screen = (typeof SCREENS)[number];
 /** Texts of the errors by their codes. */
 const ERRORS: Record<string, string> = {
   shortcut_not_allowed:
-    "Use at least two of ⌃⌥⇧⌘ together with a letter or a digit.",
+    "Use two or more of ⌃⌥⇧⌘, including ⌃ or ⌥, with a letter or a digit.",
   shortcut_taken: "Another app uses this shortcut. Choose another one.",
   sign_in_cancelled: "Not signed in",
   wrong_password: "Wrong master password",
@@ -1514,7 +1514,7 @@ function handleKey(event: KeyboardEvent) {
     find<HTMLFormElement>("editor-form").requestSubmit();
   } else if (event.key === "?" && isOpen && !isTyping(event)) {
     event.preventDefault();
-    showKeys();
+    void attempt(showKeys);
   } else if (
     isPlain &&
     isOnList &&

@@ -26,6 +26,9 @@ const PROFILE_FILE: &str = "profile.json";
 /// Name of the file with the settings. It stays when the vault is deleted.
 const SETTINGS_FILE: &str = "settings.json";
 
+/// Name of the empty file that tells the next launch to show the window.
+const RESTART_FILE: &str = "restart";
+
 /// Name of the copy that keeps damaged entries when the key of the vault changes.
 const BACKUP_FILE: &str = "vault.backup.json";
 
@@ -244,6 +247,16 @@ pub fn save_shortcut(shortcut: &str) -> Result<(), AppError> {
             shortcut: shortcut.to_owned(),
         },
     )
+}
+
+/// Records that the app restarts itself.
+pub fn mark_restart() -> Result<(), AppError> {
+    fs::write(path(RESTART_FILE)?, []).map_err(AppError::other)
+}
+
+/// Checks that the app has restarted itself, and deletes the record.
+pub fn take_restart() -> bool {
+    path(RESTART_FILE).is_ok_and(|path| fs::remove_file(path).is_ok())
 }
 
 /// Deletes the profile of the user.
