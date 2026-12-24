@@ -261,7 +261,7 @@ form {
 .generator {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 4px 12px;
   align-items: center;
   margin-left: -12px;
 }
