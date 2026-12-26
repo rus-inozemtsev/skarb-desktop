@@ -270,7 +270,7 @@ fn send_all(
 
 /// Exchanges the entries and the files of a linked vault with the account.
 ///
-/// - loads the entries and the files and adds them to the vault
+/// - loads the entries and the files, checks that the account still has the vault, and adds them to it
 /// - sends the changes of this computer
 /// - records the accepted changes, even if a later one fails
 /// - downloads the contents of the files
@@ -278,6 +278,7 @@ fn send_all(
 fn exchange(vault: &Vault) -> Result<(), AppError> {
     let remote = service::load_items()?;
     let remote_files = service::load_files()?;
+    check_account_vault(vault)?;
     let pushes = with_same_vault(vault, |open| {
         let mut store = open.store.clone();
         let mut pushes = reconcile(&mut store, &open.key, remote)?;
@@ -296,7 +297,10 @@ fn exchange(vault: &Vault) -> Result<(), AppError> {
             open.commit(store)
         })?;
     }
-    result.and(download_contents(vault))?;
+    if matches!(result, Err(AppError::Offline | AppError::SignedOut)) {
+        return result;
+    }
+    download_contents(vault).and(result)?;
     profile::mark_synced()
 }
 
@@ -305,6 +309,21 @@ fn check_owner(store: &Store, user: &str) -> Result<(), AppError> {
     match &store.owner {
         Some(owner) if owner != user => Err(AppError::OtherAccount),
         _ => Ok(()),
+    }
+}
+
+/// Checks that the account has the vault of this computer.
+///
+/// - signs the user out if the account has no vault, and keeps the vault on this computer
+/// - asks for the master password of the account if the vaults differ
+fn check_account_vault(local: &Vault) -> Result<(), AppError> {
+    match service::load_vault()? {
+        Some(vault) if vault.has_same_key(local) => Ok(()),
+        Some(_) => Err(AppError::JoinNeeded),
+        None => {
+            detach(local)?;
+            Err(AppError::VaultDeleted)
+        }
     }
 }
 
@@ -318,8 +337,7 @@ fn detach(vault: &Vault) -> Result<(), AppError> {
 ///
 /// - updates the name and the email of the user
 /// - creates the vault in an account that has none
-/// - signs the user out if the vault was deleted from the account, and keeps it on this computer
-/// - asks for the master password of the account if the vaults differ
+/// - checks that the account has the same vault
 /// - exchanges the entries
 pub fn sync() -> Result<(), AppError> {
     let _exchange = EXCHANGE.lock().unwrap_or_else(PoisonError::into_inner);
@@ -327,15 +345,10 @@ pub fn sync() -> Result<(), AppError> {
     let user = account::user_id()?;
     profile::update()?;
     check_owner(&local, &user)?;
-    match service::load_vault()? {
-        Some(vault) if vault.has_same_key(&local.vault) => {}
-        Some(_) => return Err(AppError::JoinNeeded),
-        None if local.owner.is_some() => {
-            detach(&local.vault)?;
-            return Err(AppError::VaultDeleted);
-        }
-        None => service::create_vault(&local.vault)?,
+    if local.owner.is_none() && service::load_vault()?.is_none() {
+        service::create_vault(&local.vault)?;
     }
+    check_account_vault(&local.vault)?;
     if local.owner.is_none() {
         with_same_vault(&local.vault, |open| {
             let mut store = open.store.clone();
@@ -348,7 +361,7 @@ pub fn sync() -> Result<(), AppError> {
 
 /// Deletes the vault from the account and keeps it on this computer.
 ///
-/// - checks that the account has the open vault
+/// - checks that the vault on this computer belongs to the signed-in user
 /// - takes the latest entries and files from the account, even if it has no space for the local ones
 /// - deletes the vault from the account
 /// - signs the user out and separates the vault from the account
@@ -358,22 +371,19 @@ pub fn delete_account_vault() -> Result<(), AppError> {
     if local.owner.as_ref() != Some(&account::user_id()?) {
         return Err(AppError::OtherAccount);
     }
-    if let Some(vault) = service::load_vault()? {
-        if !vault.has_same_key(&local.vault) {
-            return Err(AppError::JoinNeeded);
-        }
-        match exchange(&local.vault) {
-            Err(AppError::TooManyItems | AppError::StorageFull) => {}
-            result => result?,
-        }
-        service::delete_vault()?;
+    match exchange(&local.vault) {
+        Err(AppError::VaultDeleted) => return Ok(()),
+        Err(AppError::TooManyItems | AppError::StorageFull) => {}
+        result => result?,
     }
+    service::delete_vault()?;
     detach(&local.vault)
 }
 
 /// Deletes the vault whose master password is forgotten from the account and from this computer.
 ///
 /// - checks that the vault on this computer belongs to the signed-in user
+/// - deletes nothing if the account has another vault or master password
 /// - deletes the vault from the account
 /// - deletes the vault from this computer
 pub fn delete_everywhere() -> Result<(), AppError> {
@@ -382,7 +392,12 @@ pub fn delete_everywhere() -> Result<(), AppError> {
     if local.owner.as_ref() != Some(&account::user_id()?) {
         return Err(AppError::OtherAccount);
     }
-    service::delete_vault()?;
+    if let Some(vault) = service::load_vault()? {
+        if !vault.has_same_key(&local.vault) {
+            return Err(AppError::JoinNeeded);
+        }
+        service::delete_vault()?;
+    }
     session::forget()
 }
 
@@ -979,8 +994,20 @@ mod tests {
         sync().unwrap();
         assert_eq!(count(), 5);
 
+        // A computer with a former vault does not delete the new vault of the account.
+        service::delete_vault().unwrap();
+        use_computer("files-e");
+        session::create("another master password", "").unwrap();
+        sync().unwrap();
+        use_computer("files-d");
+        assert!(matches!(delete_everywhere(), Err(AppError::JoinNeeded)));
+        unlock(PASSWORD);
+        assert!(matches!(delete_account_vault(), Err(AppError::JoinNeeded)));
+        assert_eq!(open_files("Notebook").len(), 1);
+        assert!(service::load_vault().unwrap().is_some());
+
         // The vault with a forgotten master password is deleted from both places.
-        session::lock();
+        use_computer("files-e");
         delete_everywhere().unwrap();
         assert!(!store::exists().unwrap());
         assert!(service::load_vault().unwrap().is_none());

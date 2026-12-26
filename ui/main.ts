@@ -107,6 +107,9 @@ const ATTENTION = [
   "storage_full",
 ];
 
+/** Text about a deletion that failed without a connection. It disappears when the connection returns. */
+const NO_CONNECTION = "No connection. Try again.";
+
 /** Errors of the synchronization that mean that the account has no space. */
 const FULL_ACCOUNT = ["too_many_items", "storage_full"];
 
@@ -365,7 +368,7 @@ async function runDeletion(run: () => Promise<void>) {
     if (error !== "offline") {
       throw error;
     }
-    setStatus("No connection. Try again.", "error");
+    setStatus(NO_CONNECTION, "error");
   } finally {
     setDeleting(false);
   }
@@ -1253,18 +1256,28 @@ async function changePassword() {
   show("change", field("current-password"));
 }
 
+/** Returns the state of the synchronization, or nothing if the vault cannot be read. */
+async function loadSyncInfo(): Promise<SyncInfo | null> {
+  try {
+    return await invoke<SyncInfo>("get_sync_info");
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Asks whether to delete the vault from this computer and deletes it.
  *
  * - tells whether the account has a copy
  */
 async function forgetVault(cancel: () => void) {
-  const { is_linked } = await invoke<SyncInfo>("get_sync_info");
+  const info = await loadSyncInfo();
   showMessage({
     title: "Delete the vault from this Mac?",
-    text: is_linked
-      ? "Nobody can recover a master password. Entries that are not in your account will be lost forever. The account keeps its own copy."
-      : "All passwords and files on this Mac will be deleted forever. They are not in an account, and nobody can restore them.",
+    text:
+      info?.is_linked !== false
+        ? "Nobody can recover a master password. Entries that are not in your account will be lost forever. The account keeps its own copy."
+        : "All passwords and files on this Mac will be deleted forever. They are not in an account, and nobody can restore them.",
     action: "Delete the vault",
     isDangerous: true,
     run: async () => {
@@ -1291,10 +1304,11 @@ async function startAgain() {
  *
  * - deletes it from this computer and from the account of the signed-in user
  * - without an account or a sign-in deletes it only from this computer
+ * - offers to delete it only from this computer if the account has another vault
  */
 async function forgetPassword() {
-  const info = await invoke<SyncInfo>("get_sync_info");
-  if (!info.is_signed_in || !info.is_linked) {
+  const info = await loadSyncInfo();
+  if (!info?.is_signed_in || !info.is_linked) {
     await forgetVault(showLocked);
     return;
   }
@@ -1304,7 +1318,15 @@ async function forgetPassword() {
     action: "Delete the vault",
     isDangerous: true,
     run: async () => {
-      await invoke("delete_everywhere");
+      try {
+        await invoke("delete_everywhere");
+      } catch (error) {
+        if (!OTHER_VAULT.includes(String(error))) {
+          throw error;
+        }
+        await forgetVault(showLocked);
+        return;
+      }
       await startAgain();
     },
     other: "Cancel",
@@ -1340,7 +1362,9 @@ async function deleteAccountVault() {
   if (code) {
     showSyncState(code);
     await showSettings();
-    showError(code);
+    if (code === "locked" || code === "vault_deleted") {
+      showError(code);
+    }
     return;
   }
   showMessage({
@@ -1690,6 +1714,11 @@ menu.addEventListener("keydown", handleMenuKey);
 document.addEventListener("pointerdown", ({ target }) => {
   if (target instanceof Node && !menu.parentElement?.contains(target)) {
     setMenu(false);
+  }
+});
+window.addEventListener("online", () => {
+  if (find("status").textContent === NO_CONNECTION) {
+    setStatus("");
   }
 });
 find("version").textContent = version;
