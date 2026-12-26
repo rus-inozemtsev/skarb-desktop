@@ -268,7 +268,6 @@ pub fn replace_vault(vault: &Vault, previous: &Vault) -> Result<bool, AppError> 
 }
 
 /// Deletes the vault with all entries and files.
-#[cfg(test)]
 pub fn delete_vault() -> Result<(), AppError> {
     let path = "/api/vault";
     match call(Method::DELETE, path, &Content::Empty)? {

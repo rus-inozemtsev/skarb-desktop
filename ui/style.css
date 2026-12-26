@@ -461,6 +461,59 @@ form {
   margin-left: -12px;
 }
 
+.ui-button.danger,
+.ui-button.danger:hover {
+  color: var(--danger);
+}
+
+/* Button of a running action */
+
+#message-action {
+  position: relative;
+}
+
+#message-action .icon {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  visibility: hidden;
+}
+
+#message-action[aria-busy="true"] {
+  opacity: 100%;
+}
+
+#message-action[aria-busy="true"] .icon {
+  visibility: visible;
+  animation: turn 1s linear infinite;
+}
+
+#message-action[aria-busy="true"] #message-label {
+  opacity: 0;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #message-action[aria-busy="true"] .icon {
+    animation: none;
+  }
+}
+
+/** Text only for screen readers. */
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 #sync-details div {
   display: flex;
   flex-wrap: wrap;

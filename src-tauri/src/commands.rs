@@ -103,6 +103,18 @@ pub fn forget() -> Result<()> {
     session::forget()
 }
 
+/// Deletes the vault from the account and keeps it on this computer.
+#[tauri::command(async)]
+pub fn delete_account_vault() -> Result<()> {
+    sync::delete_account_vault()
+}
+
+/// Deletes the vault from the account and from this computer.
+#[tauri::command(async)]
+pub fn delete_everywhere() -> Result<()> {
+    sync::delete_everywhere()
+}
+
 /// Downloads the vault of the account to this computer.
 #[tauri::command(async)]
 pub fn download() -> Result<()> {

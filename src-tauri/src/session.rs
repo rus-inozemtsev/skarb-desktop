@@ -63,8 +63,6 @@ pub struct Summary {
     pub entries: Vec<EntrySummary>,
     /// Number of entries that could not be decrypted.
     pub damaged: usize,
-    /// Whether the vault belongs to an account.
-    pub is_linked: bool,
 }
 
 /// Entry for the form that edits it.
@@ -149,7 +147,6 @@ impl OpenVault {
                 })
                 .collect(),
             damaged: self.store.items.len() - self.entries.len(),
-            is_linked: self.store.owner.is_some(),
         }
     }
 }
@@ -235,15 +232,22 @@ pub fn change_password(
     let key = crypto::open_vault(&previous.vault, current)?;
     let changed = crypto::wrap_key(&key, next, hint)?;
     publish(&previous, &changed)?;
+    change_store(&previous.vault, |store| store.vault = changed)
+}
+
+/// Changes and saves the vault, even if it is locked.
+///
+/// - does nothing if this computer no longer has the vault with the given encrypted key
+pub fn change_store(expected: &Vault, change: impl FnOnce(&mut Store)) -> Result<(), AppError> {
     let mut state = lock_state();
     let stored = match state.as_ref() {
         Some(open) => Some(open.store.clone()),
         None => store::load()?,
     };
-    let Some(mut store) = stored.filter(|store| store.vault.has_same_key(&previous.vault)) else {
+    let Some(mut store) = stored.filter(|store| store.vault.has_same_key(expected)) else {
         return Ok(());
     };
-    store.vault = changed;
+    change(&mut store);
     match state.as_mut() {
         Some(open) => open.commit(store),
         None => store::save(&store),

@@ -35,6 +35,8 @@ pub struct Profile {
 #[derive(Serialize)]
 pub struct SyncInfo {
     is_signed_in: bool,
+    /// Whether the vault on this computer belongs to an account.
+    is_linked: bool,
     /// Address of the service without the scheme.
     server: &'static str,
     #[serde(flatten)]
@@ -77,6 +79,7 @@ pub fn describe() -> Result<SyncInfo, AppError> {
         .unwrap_or_default();
     Ok(SyncInfo {
         is_signed_in,
+        is_linked: store::load()?.is_some_and(|store| store.owner.is_some()),
         server: SKARB_URL
             .split_once("://")
             .map_or(SKARB_URL, |(_, host)| host),

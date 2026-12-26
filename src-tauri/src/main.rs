@@ -122,6 +122,8 @@ fn main() {
             commands::unlock,
             commands::change_password,
             commands::forget,
+            commands::delete_account_vault,
+            commands::delete_everywhere,
             commands::download,
             commands::sync_vault,
             commands::join,

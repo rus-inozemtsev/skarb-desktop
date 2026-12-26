@@ -60,6 +60,8 @@ interface Summary {
 /** State of the synchronization for the settings. */
 interface SyncInfo {
   is_signed_in: boolean;
+  /** Whether the vault on this computer belongs to an account. */
+  is_linked: boolean;
   server: string;
   name: string | null;
   email: string | null;
@@ -104,6 +106,12 @@ const ATTENTION = [
   "too_many_items",
   "storage_full",
 ];
+
+/** Errors of the synchronization that mean that the account has no space. */
+const FULL_ACCOUNT = ["too_many_items", "storage_full"];
+
+/** Errors of the synchronization that mean that the account has another vault. */
+const OTHER_VAULT = ["join_needed", "other_account"];
 
 const SCREENS = [
   "loading",
@@ -179,6 +187,7 @@ let entries: Entry[] = [];
 let selectedId: string | null = null;
 let screen: Screen = "loading";
 let isOpen = false;
+let isDeleting = false;
 let syncCode = "";
 let isSyncing = false;
 let isSyncNeeded = false;
@@ -317,12 +326,49 @@ function showMessage(message: Message) {
   find("message-title").textContent = message.title;
   find("message-text").textContent = message.text;
   const action = find("message-action");
-  action.textContent = message.action;
+  find("message-label").textContent = message.action;
   action.className = `ui-button ${message.isDangerous ? "ui-button-danger" : "ui-button-primary"}`;
   find("message-other").textContent = message.other;
-  runMessageAction = message.run;
+  runMessageAction = message.isDangerous
+    ? () => runDeletion(message.run)
+    : message.run;
   runMessageOther = message.runOther;
   show("message", action);
+}
+
+/** Blocks the buttons of the message, or returns them to work. */
+function setDeleting(isRunning: boolean) {
+  isDeleting = isRunning;
+  const action = find("message-action");
+  action.ariaBusy = String(isRunning);
+  action.ariaDisabled = String(isRunning);
+  find("message-other").ariaDisabled = String(isRunning);
+  find("message-progress").textContent = isRunning ? "Deleting…" : "";
+}
+
+/**
+ * Runs the deletion that the message asks about.
+ *
+ * - ignores a repeated start
+ * - blocks the buttons and the keys until the end
+ * - asks to try again if there is no connection
+ */
+async function runDeletion(run: () => Promise<void>) {
+  if (isDeleting) {
+    return;
+  }
+  setStatus("");
+  setDeleting(true);
+  try {
+    await run();
+  } catch (error) {
+    if (error !== "offline") {
+      throw error;
+    }
+    setStatus("No connection. Try again.", "error");
+  } finally {
+    setDeleting(false);
+  }
 }
 
 /** Shows the button that reveals a hint, or hides it if there is no hint. */
@@ -459,6 +505,8 @@ async function showSyncInfo() {
   const accountButton = find("account");
   find("sync-off").hidden = isOn;
   find("sync-details").hidden = !isOn;
+  find("delete-account-vault").hidden =
+    !isOn || !info.is_linked || OTHER_VAULT.includes(syncCode);
   syncButton.hidden = !isOn;
   find("sync-state").textContent = !isOn
     ? ""
@@ -1188,12 +1236,15 @@ async function changeAutostart() {
   }
 }
 
-/** Opens the screen with the account, the app and the vault. */
-async function showSettings() {
+/** Opens the screen with the account, the app and the vault, and moves the focus to an element. */
+async function showSettings(focused?: HTMLElement) {
   await Promise.all([showSyncInfo(), showAppSettings()]);
   setStatus("");
   const syncButton = find("sync-now");
-  show("settings", syncButton.hidden ? find("account") : syncButton);
+  show(
+    "settings",
+    focused ?? (syncButton.hidden ? find("account") : syncButton),
+  );
 }
 
 /** Opens the form with a new master password. */
@@ -1202,23 +1253,114 @@ async function changePassword() {
   show("change", field("current-password"));
 }
 
-/** Asks whether to delete the vault from this computer and deletes it. */
-function forgetVault(cancel: () => void) {
+/**
+ * Asks whether to delete the vault from this computer and deletes it.
+ *
+ * - tells whether the account has a copy
+ */
+async function forgetVault(cancel: () => void) {
+  const { is_linked } = await invoke<SyncInfo>("get_sync_info");
   showMessage({
     title: "Delete the vault from this Mac?",
-    text: "Nobody can recover a master password. Entries that are not in your account will be lost forever. The account keeps its own copy.",
+    text: is_linked
+      ? "Nobody can recover a master password. Entries that are not in your account will be lost forever. The account keeps its own copy."
+      : "All passwords and files on this Mac will be deleted forever. They are not in an account, and nobody can restore them.",
     action: "Delete the vault",
     isDangerous: true,
     run: async () => {
       takeDeletion();
       await invoke("forget");
-      isOpen = false;
-      entries = [];
-      list.replaceChildren();
-      await start();
+      await startAgain();
     },
     other: "Cancel",
     runOther: cancel,
+  });
+  find("message-other").focus();
+}
+
+/** Erases the deleted vault from the window and opens the first screen. */
+async function startAgain() {
+  isOpen = false;
+  entries = [];
+  list.replaceChildren();
+  await start();
+}
+
+/**
+ * Asks whether to delete the vault whose master password is forgotten.
+ *
+ * - deletes it from this computer and from the account of the signed-in user
+ * - without an account or a sign-in deletes it only from this computer
+ */
+async function forgetPassword() {
+  const info = await invoke<SyncInfo>("get_sync_info");
+  if (!info.is_signed_in || !info.is_linked) {
+    await forgetVault(showLocked);
+    return;
+  }
+  showMessage({
+    title: "Delete the vault and start over?",
+    text: "It will be deleted from this Mac and your account forever. Copies on your other Macs still need their master password.",
+    action: "Delete the vault",
+    isDangerous: true,
+    run: async () => {
+      await invoke("delete_everywhere");
+      await startAgain();
+    },
+    other: "Cancel",
+    runOther: showLocked,
+  });
+  find("message-other").focus();
+}
+
+/** Synchronizes the vault and returns the code of the error that prevents its deletion from the account. */
+async function prepareAccountDeletion(): Promise<string> {
+  await finishDeletion();
+  setStatus("Syncing…", "running");
+  try {
+    showEntries(await invoke<Summary>("sync_vault"));
+    return "";
+  } catch (error) {
+    const code = String(error);
+    return FULL_ACCOUNT.includes(code) ? "" : code;
+  }
+}
+
+/**
+ * Asks whether to delete the vault from the account and deletes it.
+ *
+ * - synchronizes the vault before the question
+ * - returns to the settings
+ */
+async function deleteAccountVault() {
+  const code = await prepareAccountDeletion();
+  if (!isOpen || screen !== "settings") {
+    return;
+  }
+  if (code) {
+    showSyncState(code);
+    await showSettings();
+    showError(code);
+    return;
+  }
+  showMessage({
+    title: "Delete the vault from the account?",
+    text: "The copy in the account cannot be restored. All your Macs will be signed out and stop syncing. Each keeps its own copy.",
+    action: "Delete the vault",
+    isDangerous: true,
+    run: async () => {
+      await invoke("delete_account_vault");
+      if (!isOpen) {
+        return;
+      }
+      showSyncState("vault_deleted");
+      await showSettings();
+      setStatus(ERRORS.vault_deleted ?? "");
+    },
+    other: "Cancel",
+    runOther: () => {
+      void attempt(() => showSettings(find("delete-account-vault")));
+    },
   });
   find("message-other").focus();
 }
@@ -1473,7 +1615,7 @@ const FORM_KEYS: Record<string, () => void> = {
 /**
  * Handles the keys that work on every screen.
  *
- * - skips keys that the list has handled
+ * - skips keys that the list has handled and all keys during a deletion
  * - runs the action of a key with Command, or with Shift and Command, if the vault is open
  * - undoes a deletion with Command and Z outside a filled field
  * - runs the action of a key with Option in the form
@@ -1484,6 +1626,12 @@ const FORM_KEYS: Record<string, () => void> = {
  */
 function handleKey(event: KeyboardEvent) {
   if (event.defaultPrevented) {
+    return;
+  }
+  if (isDeleting) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+    }
     return;
   }
   const isCommand = event.metaKey && !event.ctrlKey && !event.altKey;
@@ -1546,13 +1694,22 @@ document.addEventListener("pointerdown", ({ target }) => {
 });
 find("version").textContent = version;
 onClick("message-action", () => runMessageAction());
-onClick("message-other", () => runMessageOther());
+onClick("message-other", () => {
+  if (!isDeleting) {
+    runMessageOther();
+  }
+});
 onClick("hint-show", () => revealHint("hint", password));
 onClick("account-hint-show", () =>
   revealHint("account-hint", field("account-password")),
 );
-onClick("forget", () => forgetVault(showLocked));
-onClick("delete-vault", () => forgetVault(showList));
+onClick("forget", forgetPassword);
+onClick("delete-vault", () =>
+  forgetVault(() => {
+    void attempt(() => showSettings(find("delete-vault")));
+  }),
+);
+onClick("delete-account-vault", deleteAccountVault);
 onClick("add", addEntry);
 onClick("attach", attachFiles);
 onClick("sync", () => {
