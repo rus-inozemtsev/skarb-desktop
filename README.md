@@ -51,7 +51,7 @@ The app offers to move itself to Applications when it runs from the disk image. 
 
 ## Browser extension
 
-[Skarb for Chrome and Safari](https://github.com/rus-inozemtsev/skarb-extension) fills in logins and saves new passwords when the user clicks its icon. The extension for Safari is inside the app: turn it on in Settings → Extensions of Safari. For Chrome the app writes its address to `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/by.plotno.skarb.json` when it starts.
+[Skarb for Chrome and Safari](https://github.com/rus-inozemtsev/skarb-extension) fills in logins and saves new passwords when the user clicks its icon. It is not offered to new users for now, and an installed one keeps working. The extension for Safari is inside the app. For Chrome the app writes its address to `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/by.plotno.skarb.json` when it starts.
 
 ## Storage
 
