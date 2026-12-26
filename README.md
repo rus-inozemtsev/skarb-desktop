@@ -1,6 +1,6 @@
 # Skarb for Mac
 
-A password manager that keeps an encrypted vault with passwords and files on the computer. It works without a connection and without an account. With an account of [Skarb](https://github.com/rus-inozemtsev/skarb) the vault syncs with the website and other computers. The app is built with [Tauri](https://v2.tauri.app).
+A password manager that keeps an encrypted vault with passwords and files on the computer. It works without a connection and without an account. With an account of [Skarb](https://github.com/rus-inozemtsev/skarb) the vault syncs with other computers. The app is built with [Tauri](https://v2.tauri.app).
 
 ## Use
 
@@ -51,7 +51,7 @@ The app offers to move itself to Applications when it runs from the disk image. 
 
 ## Browser extension
 
-[Skarb for Chrome and Safari](https://github.com/rus-inozemtsev/skarb-extension) fills in logins and saves new passwords when the user clicks its icon. It is not offered to new users for now, and an installed one keeps working. The extension for Safari is inside the app. For Chrome the app writes its address to `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/by.plotno.skarb.json` when it starts.
+[Skarb for Chrome](https://github.com/rus-inozemtsev/skarb-extension) fills in logins and saves new passwords when the user clicks its icon. It is not offered to new users for now, and an installed one keeps working. The app writes its address to `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/by.plotno.skarb.json` when it starts.
 
 ## Storage
 
@@ -69,11 +69,11 @@ The app exchanges encrypted entries with the account after unlocking, after each
 - If the vault is deleted from the account, the computer keeps its copy and the app signs out.
 - Signing out leaves the vault on the computer.
 
-The master password of a vault in an account is changed on the website.
+A change of the master password goes to the account first and then to the computer, so it needs a connection when the vault is in an account. Another computer asks for the new master password when it syncs or unlocks.
 
 ## Security
 
-- The [encryption](https://github.com/rus-inozemtsev/skarb#encryption) is the same as on the website. It is in `src-tauri/src/crypto.rs`, with the `argon2` and `aes-gcm` crates of [RustCrypto](https://github.com/RustCrypto).
+- The [encryption](https://github.com/rus-inozemtsev/skarb#encryption) is described in the repository of the service. It is in `src-tauri/src/crypto.rs`, with the `argon2` and `aes-gcm` crates of [RustCrypto](https://github.com/RustCrypto).
 - The master password never leaves the app. The decrypted passwords stay in the Rust process. The window receives names, addresses and logins, the names of the files, and the password and the notes of one entry while its form is open. It never receives the contents or the paths of files.
 - The app signs in with OAuth and PKCE. The refresh token is in the keychain. It gives access only to encrypted data and to the hint of the master password. The sign-in, the global shortcut and the installation come from [plotno-desktop](https://github.com/rus-inozemtsev/plotno-desktop), which all apps share.
 - A copied password is marked as concealed, so clipboard managers that support [nspasteboard.org](https://nspasteboard.org) do not save it.
@@ -107,13 +107,11 @@ Run in `src-tauri` after `bun run build`:
 cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
-`src-tauri/tests/website.json` has a vault that the website encrypted. The tests open it. The tests of the synchronization are ignored by default because they need a running service.
+`src-tauri/tests/website.json` has a vault that the former website encrypted. The tests open it. The tests of the synchronization are ignored by default because they need a running service.
 
 ## Release
 
 The release uses the Developer ID certificate in the login keychain and the variables `APPLE_SIGNING_IDENTITY`, `APPLE_API_ISSUER`, `APPLE_API_KEY`, `APPLE_API_KEY_PATH`, `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` from `~/.tauri/skarb-desktop.env`. The last two sign the updates. Installed apps accept only updates with this key, so keep a copy of it.
-
-The app has the extension for Safari inside, so [skarb-extension](https://github.com/rus-inozemtsev/skarb-extension) must be in the folder next to this one.
 
 1. Change `version` in `package.json` and commit it.
 2. Run `bun release:build`. It builds, signs and notarizes the app.

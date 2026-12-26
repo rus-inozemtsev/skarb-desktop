@@ -91,10 +91,10 @@ pub fn unlock(password: String) -> Result<Summary> {
     session::unlock(&Zeroizing::new(password), sync::find_account_vault)
 }
 
-/// Changes the master password of a vault that is not in an account.
+/// Changes the master password on this computer and in the account that has the vault.
 #[tauri::command(async)]
 pub fn change_password(current: String, next: String, hint: &str) -> Result<()> {
-    session::change_password(&Zeroizing::new(current), &Zeroizing::new(next), hint)
+    sync::change_password(&Zeroizing::new(current), &Zeroizing::new(next), hint)
 }
 
 /// Deletes the vault from this computer.

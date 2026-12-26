@@ -55,7 +55,6 @@ interface EntryDetails {
 interface Summary {
   entries: Entry[];
   damaged: number;
-  is_linked: boolean;
 }
 
 /** State of the synchronization for the settings. */
@@ -132,6 +131,7 @@ const ERRORS: Record<string, string> = {
   unknown_scheme: "Update the app to open this vault",
   offline: "No connection",
   signed_out: "Not signed in",
+  join_needed: "The account has another vault or master password. Sync first.",
   vault_exists: "This Mac already has a vault",
   too_many_items: "The account has the largest number of entries",
   storage_full: "The files of the account take all available space",
@@ -177,7 +177,6 @@ let entries: Entry[] = [];
 let selectedId: string | null = null;
 let screen: Screen = "loading";
 let isOpen = false;
-let isLinked = false;
 let syncCode = "";
 let isSyncing = false;
 let isSyncNeeded = false;
@@ -522,7 +521,6 @@ async function sync() {
     return;
   }
   if (code === "vault_deleted") {
-    isLinked = false;
     setStatus(ERRORS[code], "error");
   }
   showSyncState(code);
@@ -1083,7 +1081,6 @@ function clearSearch() {
 /** Shows the entries of the open vault. */
 function showEntries(summary: Summary) {
   entries = summary.entries.filter(({ id }) => id !== deletion?.id);
-  isLinked = summary.is_linked;
   if (summary.damaged > 0) {
     setStatus(`Damaged entries: ${summary.damaged}`, "error");
   }
@@ -1197,13 +1194,8 @@ async function showSettings() {
   show("settings", syncButton.hidden ? find("account") : syncButton);
 }
 
-/** Opens the form with a new master password, or the website if the vault is in an account. */
+/** Opens the form with a new master password. */
 async function changePassword() {
-  if (isLinked) {
-    setStatus("Change it on the website, in the menu with your name");
-    await invoke("open_website");
-    return;
-  }
   setStatus("");
   show("change", field("current-password"));
 }

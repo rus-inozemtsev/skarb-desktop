@@ -436,6 +436,29 @@ pub fn download() -> Result<(), AppError> {
     store::save(&local)
 }
 
+/// Replaces the vault in the account of a store. Does nothing if the store has no account.
+fn publish(local: &Store, changed: &Vault) -> Result<(), AppError> {
+    if local.owner.is_none() {
+        return Ok(());
+    }
+    check_owner(local, &account::user_id()?)?;
+    if service::replace_vault(changed, &local.vault)? {
+        Ok(())
+    } else {
+        Err(AppError::JoinNeeded)
+    }
+}
+
+/// Changes the master password of the open vault.
+///
+/// - waits for the end of the current exchange with the account
+/// - replaces the vault in the account, if it is there
+/// - replaces the vault on this computer
+pub fn change_password(current: &str, next: &str, hint: &str) -> Result<(), AppError> {
+    let _exchange = EXCHANGE.lock().unwrap_or_else(PoisonError::into_inner);
+    session::change_password(current, next, hint, publish)
+}
+
 /// Returns the vault of the account if the user is signed in to the account of the store.
 pub fn find_account_vault(local: &Store) -> Option<Vault> {
     if account::user_id().ok()? != *local.owner.as_ref()? {
@@ -746,7 +769,7 @@ mod tests {
             session::add_file(&find_id("Old"), "large".into(), &too_large),
             Err(AppError::FileTooLarge)
         ));
-        session::change_password(PASSWORD, OTHER_PASSWORD, "").unwrap();
+        change_password(PASSWORD, OTHER_PASSWORD, "").unwrap();
         session::lock();
         assert!(session::list_files("any").is_err());
         unlock(OTHER_PASSWORD);
@@ -821,11 +844,11 @@ mod tests {
         assert_eq!(open_files("Server A").len(), 4);
         assert_eq!(count(), 5);
 
-        // The master password changes on the website.
-        let vault = service::load_vault().unwrap().unwrap();
-        let key = crypto::open_vault(&vault, OTHER_PASSWORD).unwrap();
-        let changed = crypto::wrap_key(&key, PASSWORD, "").unwrap();
-        service::replace_vault(&changed, &vault).unwrap();
+        // The master password changes on this computer and in the account.
+        change_password(OTHER_PASSWORD, PASSWORD, "").unwrap();
+        session::lock();
+        unlock(PASSWORD);
+        sync().unwrap();
         use_computer("files-a");
         unlock(PASSWORD);
         sync().unwrap();
@@ -916,10 +939,10 @@ mod tests {
         assert!(clipboard::read_text().is_none());
         assert!(matches!(sync(), Err(AppError::SignedOut)));
         assert!(matches!(
-            session::change_password("wrong", OTHER_PASSWORD, ""),
+            change_password("wrong", OTHER_PASSWORD, ""),
             Err(AppError::WrongPassword)
         ));
-        session::change_password(PASSWORD, OTHER_PASSWORD, " The comic ").unwrap();
+        change_password(PASSWORD, OTHER_PASSWORD, " The comic ").unwrap();
         assert_eq!(
             find_hint(HintSource::Computer).unwrap().as_deref(),
             Some("The comic")
@@ -988,11 +1011,15 @@ mod tests {
         unlock(OTHER_PASSWORD).unwrap();
         assert_eq!(open_names().len(), 5);
 
-        // The master password changes on the website.
+        // The master password changes on another computer.
         let vault = service::load_vault().unwrap().unwrap();
         let key = crypto::open_vault(&vault, OTHER_PASSWORD).unwrap();
         let changed = crypto::wrap_key(&key, PASSWORD, "New hint").unwrap();
-        service::replace_vault(&changed, &vault).unwrap();
+        assert!(service::replace_vault(&changed, &vault).unwrap());
+        assert!(matches!(
+            change_password(OTHER_PASSWORD, "one more password", ""),
+            Err(AppError::JoinNeeded)
+        ));
         let hint = |source| find_hint(source).unwrap();
         assert_eq!(hint(HintSource::Computer).as_deref(), Some("The comic"));
         assert_eq!(hint(HintSource::Linked).as_deref(), Some("New hint"));

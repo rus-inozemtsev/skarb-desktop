@@ -255,19 +255,19 @@ pub fn delete_file(id: &str) -> Result<(), AppError> {
     }
 }
 
-/// Replaces the encrypted key of the vault as the website does.
-#[cfg(test)]
-pub fn replace_vault(vault: &Vault, previous: &Vault) -> Result<(), AppError> {
+/// Replaces the encrypted key of the vault, and returns false if the account has another one.
+pub fn replace_vault(vault: &Vault, previous: &Vault) -> Result<bool, AppError> {
     let path = "/api/vault";
     let mut body = json!(vault);
     body["previousKey"] = json!(previous.wrapped_key);
     match call(Method::PUT, path, &Content::Json(&body))? {
-        (200, _) => Ok(()),
+        (200, _) => Ok(true),
+        (409, _) => Ok(false),
         (status, _) => Err(unexpected(path, status)),
     }
 }
 
-/// Deletes the vault as the website does.
+/// Deletes the vault with all entries and files.
 #[cfg(test)]
 pub fn delete_vault() -> Result<(), AppError> {
     let path = "/api/vault";

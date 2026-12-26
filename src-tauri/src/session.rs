@@ -219,14 +219,25 @@ pub fn unlock(
     Ok(open(key, store))
 }
 
-/// Changes the master password of a vault that is not in an account.
-pub fn change_password(current: &str, next: &str, hint: &str) -> Result<(), AppError> {
+/// Changes the master password of the open vault.
+///
+/// - encrypts the key of the vault with the new password
+/// - passes the store and the changed vault to the given function
+/// - saves the changed vault if the function succeeds
+pub fn change_password(
+    current: &str,
+    next: &str,
+    hint: &str,
+    publish: impl FnOnce(&Store, &Vault) -> Result<(), AppError>,
+) -> Result<(), AppError> {
     check_new_password(next)?;
-    let vault = with_vault(|vault| Ok(vault.store.vault.clone()))?;
-    let changed = crypto::wrap_key(&crypto::open_vault(&vault, current)?, next, hint)?;
+    let previous = with_vault(|open| Ok(open.store.clone()))?;
+    let key = crypto::open_vault(&previous.vault, current)?;
+    let changed = crypto::wrap_key(&key, next, hint)?;
+    publish(&previous, &changed)?;
     with_vault(|open| {
-        if open.store.owner.is_some() || open.store.vault != vault {
-            return Err(AppError::other("the vault is in an account"));
+        if open.store.vault != previous.vault {
+            return Err(AppError::Locked);
         }
         let mut store = open.store.clone();
         store.vault = changed;
