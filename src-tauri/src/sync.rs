@@ -436,17 +436,42 @@ pub fn download() -> Result<(), AppError> {
     store::save(&local)
 }
 
-/// Replaces the vault in the account of a store. Does nothing if the store has no account.
+/// Finds out whether the account accepted a changed vault.
+///
+/// - returns an error if the account has another vault
+/// - after a failed request, compares the changed vault with the one that the given function loads
+fn confirm(
+    result: Result<bool, AppError>,
+    changed: &Vault,
+    load: impl FnOnce() -> Result<Option<Vault>, AppError>,
+) -> Result<(), AppError> {
+    let error = match result {
+        Ok(true) => return Ok(()),
+        Ok(false) => return Err(AppError::JoinNeeded),
+        Err(error) => error,
+    };
+    match load() {
+        Ok(Some(vault)) if vault.has_same_key(changed) => Ok(()),
+        Ok(_) => Err(error),
+        Err(_) => Err(AppError::PasswordUnclear),
+    }
+}
+
+/// Replaces the vault in the account of a store.
+///
+/// - does nothing if the store has no account
+/// - checks that the account is available and has the same vault
+/// - sends the changed vault
 fn publish(local: &Store, changed: &Vault) -> Result<(), AppError> {
     if local.owner.is_none() {
         return Ok(());
     }
     check_owner(local, &account::user_id()?)?;
-    if service::replace_vault(changed, &local.vault)? {
-        Ok(())
-    } else {
-        Err(AppError::JoinNeeded)
+    if !service::load_vault()?.is_some_and(|vault| vault.has_same_key(&local.vault)) {
+        return Err(AppError::JoinNeeded);
     }
+    let result = service::replace_vault(changed, &local.vault);
+    confirm(result, changed, service::load_vault)
 }
 
 /// Changes the master password of the open vault.
@@ -517,6 +542,38 @@ mod tests {
             .collect();
         names.sort();
         names
+    }
+
+    #[test]
+    fn checks_the_account_after_a_failed_change() {
+        let vault = |key: &str| Vault {
+            scheme: 1,
+            salt: String::new(),
+            wrapped_key: key.into(),
+            hint: None,
+        };
+        let changed = vault("new");
+        let check = |result, loaded| confirm(result, &changed, || loaded);
+        let failed = || Err(AppError::Offline);
+        assert!(check(Ok(true), failed_load()).is_ok());
+        assert!(matches!(
+            check(Ok(false), failed_load()),
+            Err(AppError::JoinNeeded)
+        ));
+        assert!(check(failed(), Ok(Some(vault("new")))).is_ok());
+        assert!(matches!(
+            check(failed(), Ok(Some(vault("old")))),
+            Err(AppError::Offline)
+        ));
+        assert!(matches!(
+            check(failed(), failed_load()),
+            Err(AppError::PasswordUnclear)
+        ));
+    }
+
+    /// Answer of an account that is not available.
+    fn failed_load() -> Result<Option<Vault>, AppError> {
+        Err(AppError::Offline)
     }
 
     #[test]
@@ -1061,6 +1118,16 @@ mod tests {
         attach("Post", "id_rsa", "KEY");
         assert!(matches!(sync(), Err(AppError::Offline)));
         assert_eq!(open_files("Post"), [pair("id_rsa", "KEY")]);
+
+        // The vault is locked while the account receives the new master password.
+        session::change_password(PASSWORD, OTHER_PASSWORD, "", |_, _| {
+            session::lock();
+            Ok(())
+        })
+        .unwrap();
+        assert!(session::unlock(PASSWORD, |_| None).is_err());
+        session::unlock(OTHER_PASSWORD, |_| None).unwrap();
+        assert_eq!(open_names(), ["Post"]);
         account::sign_out().unwrap();
         session::forget().unwrap();
     }

@@ -25,6 +25,8 @@ pub enum AppError {
     OtherAccount,
     /// The vault was deleted from the account.
     VaultDeleted,
+    /// It is not known whether the account has the new master password.
+    PasswordUnclear,
     /// The account has the largest number of entries.
     TooManyItems,
     /// The files of the account take all available space.
@@ -69,6 +71,7 @@ impl AppError {
             Self::JoinNeeded => "join_needed",
             Self::OtherAccount => "other_account",
             Self::VaultDeleted => "vault_deleted",
+            Self::PasswordUnclear => "password_unclear",
             Self::TooManyItems => "too_many_items",
             Self::StorageFull => "storage_full",
             Self::FileTooLarge => "file_too_large",

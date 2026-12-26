@@ -140,6 +140,8 @@ const ERRORS: Record<string, string> = {
   file_missing: "The file is not on this Mac yet. Connect to sync.",
   other_account:
     "This vault belongs to another account. Sign in to that one to sync.",
+  password_unclear:
+    "The server did not answer. Keep both master passwords until the next sync.",
   vault_deleted:
     "The vault was deleted from the account. This Mac keeps its copy.",
 };
@@ -1304,7 +1306,9 @@ onSubmit(
       next: field("next-password").value,
       hint: field("next-hint").value,
     });
-    showList();
+    if (isOpen) {
+      showList();
+    }
     setStatus("The master password is changed");
   },
   [field("next-password"), field("next-password-again"), field("next-hint")],

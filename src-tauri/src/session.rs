@@ -223,7 +223,7 @@ pub fn unlock(
 ///
 /// - encrypts the key of the vault with the new password
 /// - passes the store and the changed vault to the given function
-/// - saves the changed vault if the function succeeds
+/// - saves the changed vault if the function succeeds, even if the vault was locked meanwhile
 pub fn change_password(
     current: &str,
     next: &str,
@@ -235,14 +235,19 @@ pub fn change_password(
     let key = crypto::open_vault(&previous.vault, current)?;
     let changed = crypto::wrap_key(&key, next, hint)?;
     publish(&previous, &changed)?;
-    with_vault(|open| {
-        if open.store.vault != previous.vault {
-            return Err(AppError::Locked);
-        }
-        let mut store = open.store.clone();
-        store.vault = changed;
-        open.commit(store)
-    })
+    let mut state = lock_state();
+    let stored = match state.as_ref() {
+        Some(open) => Some(open.store.clone()),
+        None => store::load()?,
+    };
+    let Some(mut store) = stored.filter(|store| store.vault.has_same_key(&previous.vault)) else {
+        return Ok(());
+    };
+    store.vault = changed;
+    match state.as_mut() {
+        Some(open) => open.commit(store),
+        None => store::save(&store),
+    }
 }
 
 /// Deletes the vault from this computer.
