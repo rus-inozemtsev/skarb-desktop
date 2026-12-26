@@ -67,6 +67,8 @@ The app exchanges encrypted entries with the account after unlocking, after each
 - An edit or a new file has priority over a deletion.
 - Files never change. They are uploaded, downloaded for use without a connection, and deleted together with their entry.
 - If the vault is deleted from the account, the computer keeps its copy and the app signs out.
+- **Delete the vault from the account** in the settings synchronizes first. The button is hidden while the account has another vault or master password.
+- The deletion of a vault with a forgotten master password also deletes it from the account of the signed-in user.
 - Signing out leaves the vault on the computer.
 
 A change of the master password goes to the account first and then to the computer, so it needs a connection when the vault is in an account. Another computer asks for the new master password when it syncs or unlocks.
