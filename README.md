@@ -1,5 +1,7 @@
 # Skarb for Mac
 
+**Status: alpha.**
+
 A password manager that keeps an encrypted vault with passwords and files on the computer. It works without a connection and without an account. With an account of [Skarb](https://github.com/rus-inozemtsev/skarb) the vault syncs with other computers. The app is built with [Tauri](https://v2.tauri.app).
 
 ## Use
