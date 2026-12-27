@@ -88,7 +88,7 @@ const BE: Texts = Texts {
     undo: "Адмяніць",
     view: "Выгляд",
     window: "Акно",
-    zoom: "Змяніць памер",
+    zoom: "Змяніць маштаб",
 };
 
 const RU: Texts = Texts {

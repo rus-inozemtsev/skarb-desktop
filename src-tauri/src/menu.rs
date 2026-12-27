@@ -16,6 +16,9 @@ use crate::{commands::open_docs, messages::TEXTS};
 const DOCS_ID: &str = "docs";
 
 /// Creates the menu of the app in the language of the user.
+///
+/// - builds the same submenus as the default menu of Tauri
+/// - adds the link to the documentation to the "Help" menu
 pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let package = app.package_info();
     let about = AboutMetadata {

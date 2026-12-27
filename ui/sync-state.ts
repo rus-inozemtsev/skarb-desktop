@@ -78,7 +78,7 @@ export async function showSyncInfo() {
             : "";
   find("sync-name").textContent = info.name;
   find("sync-email").textContent =
-    info.email ?? (info.name ? "" : texts.notYet);
+    info.email ?? (info.name ? "" : texts.notLoaded);
   find("sync-email").classList.toggle("muted", Boolean(info.name));
   find("sync-server").textContent = info.server;
   find("sync-time").textContent = info.synced_at
