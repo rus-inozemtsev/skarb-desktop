@@ -2217,6 +2217,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2a180dd8642fa45cdb7dd721cd4c11b1cadd4929ce112ebd8b9f5803cc79d536"
 dependencies = [
  "bitflags",
+ "block2",
  "dispatch2",
  "objc2",
 ]
@@ -2614,14 +2615,16 @@ dependencies = [
 
 [[package]]
 name = "plotno-desktop"
-version = "0.1.1"
-source = "git+https://github.com/rus-inozemtsev/plotno-desktop?tag=v0.1.1#63a42d7f08fb28d83f947dc84e0ae3bb71ed910f"
+version = "0.2.1"
+source = "git+https://github.com/rus-inozemtsev/plotno-desktop?tag=v0.2.1#7d2a94ce60870f5c54d2c4d51e3d0a86bb1fe205"
 dependencies = [
  "base64 0.23.1",
+ "block2",
  "getrandom 0.4.4",
  "keyring",
  "objc2",
  "objc2-app-kit",
+ "objc2-core-foundation",
  "objc2-foundation",
  "plist",
  "security-framework",
@@ -2636,8 +2639,8 @@ dependencies = [
 
 [[package]]
 name = "plotno-updater"
-version = "0.1.1"
-source = "git+https://github.com/rus-inozemtsev/plotno-updater?tag=v0.1.1#0c63b87097081162b57a2b1a94b7508a079c572e"
+version = "0.1.2"
+source = "git+https://github.com/rus-inozemtsev/plotno-updater?tag=v0.1.2#75d7099be364d8877c5f13da56ff6cf7c94345f8"
 dependencies = [
  "serde",
  "serde_json",
