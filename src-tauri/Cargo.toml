@@ -1,6 +1,6 @@
 [package]
 name = "skarb"
-version = "0.8.1"
+version = "0.8.2"
 description = "Password manager that encrypts entries on this computer"
 license = "LicenseRef-PolyForm-Strict-1.0.0-with-additional-permissions"
 edition = "2024"
@@ -34,7 +34,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
   "NSURL",
 ] }
 plotno-desktop = { git = "https://github.com/rus-inozemtsev/plotno-desktop", tag = "v0.1.1" }
-plotno-updater = { git = "https://github.com/rus-inozemtsev/plotno-updater", tag = "v0.1.0" }
+plotno-updater = { git = "https://github.com/rus-inozemtsev/plotno-updater", tag = "v0.1.1" }
 psl = "2"
 security-framework = "3"
 serde = { version = "1", features = ["derive"] }
