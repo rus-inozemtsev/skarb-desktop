@@ -4,5 +4,11 @@
 <dict>
   <key>NSDownloadsFolderUsageDescription</key>
   <string>The app moves its own disk image to the Trash after the installation, if you agree.</string>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>en</string>
+    <string>be</string>
+    <string>ru</string>
+  </array>
 </dict>
 </plist>

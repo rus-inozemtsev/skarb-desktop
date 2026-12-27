@@ -2,7 +2,7 @@ import { find } from "./dom";
 import { show } from "./screens";
 import { state } from "./state";
 import { setStatus } from "./status";
-import { NO_CONNECTION } from "./texts";
+import { texts } from "./texts";
 
 /** Full-window message with an action and a way out. */
 interface Message {
@@ -45,7 +45,7 @@ function setDeleting(isRunning: boolean) {
   action.ariaBusy = String(isRunning);
   action.ariaDisabled = String(isRunning);
   find("message-other").ariaDisabled = String(isRunning);
-  find("message-progress").textContent = isRunning ? "Deleting…" : "";
+  find("message-progress").textContent = isRunning ? texts.deleting : "";
 }
 
 /**
@@ -67,7 +67,7 @@ async function runDeletion(run: () => Promise<void>) {
     if (error !== "offline") {
       throw error;
     }
-    setStatus(NO_CONNECTION, "error");
+    setStatus(texts.noConnection, "error");
   } finally {
     setDeleting(false);
   }

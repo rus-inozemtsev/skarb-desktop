@@ -9,6 +9,7 @@ import { showFiles } from "./file-list";
 import { state } from "./state";
 import { setStatus } from "./status";
 import { sync } from "./sync";
+import { texts } from "./texts";
 import type { Entry, Summary } from "./types";
 
 /** Position on the page. */
@@ -34,7 +35,7 @@ async function attach(command: "attach_files" | "attach_dropped", id: string) {
   if (entry) {
     await showFiles(entry);
   }
-  setStatus(count === 1 ? "The file is attached" : `${count} files attached`);
+  setStatus(texts.attached(count));
   void sync();
 }
 
@@ -72,6 +73,6 @@ export async function dropFiles(position: Position) {
   if (target) {
     await attach("attach_dropped", target[0].id);
   } else if (state.isOpen) {
-    setStatus("Drop the files on an entry", "error");
+    setStatus(texts.dropOnEntry, "error");
   }
 }

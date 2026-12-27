@@ -1,6 +1,6 @@
 import { showLocked } from "./locked";
 import { setStatus } from "./status";
-import { ERRORS } from "./texts";
+import { texts } from "./texts";
 
 /** Shows an error, or opens the locked vault if the key is gone. */
 export function showError(error: unknown) {
@@ -9,7 +9,7 @@ export function showError(error: unknown) {
     setStatus("");
     showLocked();
   } else {
-    setStatus(ERRORS[code] ?? "Something went wrong", "error");
+    setStatus(texts.errors[code] ?? texts.failed, "error");
   }
 }
 

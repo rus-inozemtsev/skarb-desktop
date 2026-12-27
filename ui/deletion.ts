@@ -9,6 +9,7 @@ import { loadFiles } from "./file-list";
 import { state } from "./state";
 import { setStatus } from "./status";
 import { sync } from "./sync";
+import { texts } from "./texts";
 import type { AttachedFile, Deletion, Entry, Summary } from "./types";
 
 /** Time during which a deletion can be undone, in milliseconds. */
@@ -56,7 +57,7 @@ export async function undoDeletion() {
     state.selectedFileId = taken.id;
   }
   await refresh();
-  setStatus("Restored");
+  setStatus(texts.restored);
 }
 
 /**
@@ -72,12 +73,12 @@ async function startDeletion(next: Deletion) {
   state.deletion = next;
   deletionTimer = setTimeout(() => void attempt(finishDeletion), UNDO_DURATION);
   await refresh();
-  setStatus("Deleted", "running");
+  setStatus(texts.deleted, "running");
   const button = document.createElement("button");
   button.type = "button";
   button.tabIndex = 0;
   button.className = "ui-button ui-button-quiet";
-  button.innerHTML = 'Undo <kbd class="ui-key">⌘Z</kbd>';
+  button.innerHTML = `${texts.undo} <kbd class="ui-key">⌘Z</kbd>`;
   button.addEventListener("click", () => void attempt(undoDeletion));
   find("status").append(button);
 }

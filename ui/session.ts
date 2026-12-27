@@ -13,17 +13,15 @@ import { state } from "./state";
 import { setStatus } from "./status";
 import { sync } from "./sync";
 import { showSyncState } from "./sync-state";
+import { texts } from "./texts";
 import type { Summary } from "./types";
 import { loadHint, setHint } from "./vault-hint";
 
 /** Opens the first screen of a computer without a vault. */
 function showWelcome() {
   showMessage({
-    title: "Your passwords stay on this Mac",
-    text: "Create an encrypted vault. It works without an account and without a connection.",
-    action: "Create a vault",
+    ...texts.welcome,
     run: async () => showCreate(),
-    other: "I have an account, sign in",
     runOther: () => void attempt(signIn),
   });
 }
@@ -46,7 +44,7 @@ export function showJoin() {
 /** Signs in through the browser and synchronizes the vault. */
 export async function signIn() {
   await finishDeletion();
-  setStatus("Finish signing in in the browser", "running");
+  setStatus(texts.finishSignIn, "running");
   await invoke("sign_in");
   setStatus("");
   if (!state.isOpen) {
@@ -94,11 +92,10 @@ export async function start() {
       return;
     }
     showMessage({
-      title: "The vault is in your account",
-      text: "Connect to the internet to copy it to this Mac. After that it opens without a connection.",
-      action: "Try again",
+      ...texts.remote,
+      action: texts.tryAgain,
       run: start,
-      other: "Create another vault on this Mac",
+      other: texts.another,
       runOther: showCreate,
     });
     showError(error);

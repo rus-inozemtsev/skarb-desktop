@@ -3,7 +3,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { field, find } from "./dom";
-import { ERRORS } from "./texts";
+import { texts } from "./texts";
 import type { Settings } from "./types";
 
 /** Button that changes the global shortcut. */
@@ -15,20 +15,20 @@ export const autostart = field("autostart");
 /** Shows the global shortcut and the launch at login. */
 export async function showAppSettings() {
   const settings = await invoke<Settings>("get_settings");
-  shortcutButton.textContent = "Change";
+  shortcutButton.textContent = texts.change;
   find("shortcut-keys").textContent = settings.shortcut;
   find("global-key").textContent = settings.shortcut;
   autostart.checked = settings.is_launched_at_login;
   find("shortcut-error").textContent = settings.has_shortcut
     ? ""
-    : ERRORS.shortcut_taken;
+    : (texts.errors.shortcut_taken ?? "");
 }
 
 /** Starts waiting for a new global shortcut. */
 export function startRecording() {
   shortcutButton.focus();
   shortcutButton.dataset.recording = "";
-  shortcutButton.textContent = "Press the keys";
+  shortcutButton.textContent = texts.pressKeys;
   find("shortcut-error").textContent = "";
 }
 
@@ -80,7 +80,7 @@ export async function recordShortcut(event: KeyboardEvent) {
   }
   await stopRecording();
   if (code) {
-    find("shortcut-error").textContent = ERRORS[code] ?? "Something went wrong";
+    find("shortcut-error").textContent = texts.errors[code] ?? texts.failed;
   }
 }
 

@@ -16,6 +16,7 @@ import { show } from "./screens";
 import { state } from "./state";
 import { setStatus } from "./status";
 import { sync } from "./sync";
+import { texts } from "./texts";
 import type { Entry, EntryDetails, Summary } from "./types";
 
 /** Field with the password of the entry. */
@@ -46,7 +47,7 @@ const ENTRY_FIELDS = {
 export function setReveal(isVisible: boolean) {
   entryPassword.type = isVisible ? "text" : "password";
   find("reveal").innerHTML =
-    `${isVisible ? "Hide" : "Show"} <kbd class="ui-key">⌥V</kbd>`;
+    `${isVisible ? texts.hide : texts.show} <kbd class="ui-key">⌥V</kbd>`;
 }
 
 /** Draws the lengths of a generated password and marks the chosen one. */
@@ -72,14 +73,14 @@ export function addEntry() {
   setStatus("");
   show("editor", ENTRY_FIELDS.name);
   setReveal(false);
-  find("editor-title").textContent = "New password";
+  find("editor-title").textContent = texts.newTitle;
 }
 
 /** Opens the form with an existing entry. */
 export async function editEntry({ id }: Entry) {
   const { entry, version } = await invoke<EntryDetails>("get_entry", { id });
   addEntry();
-  find("editor-title").textContent = "Edit password";
+  find("editor-title").textContent = texts.editTitle;
   for (const [name, input] of Object.entries(ENTRY_FIELDS)) {
     input.value = entry[name as keyof typeof entry];
   }
@@ -102,6 +103,6 @@ export async function saveEntry() {
   search.value = "";
   showEntries(await invoke<Summary>("get_summary"));
   showList();
-  setStatus("Saved");
+  setStatus(texts.saved);
   void sync();
 }

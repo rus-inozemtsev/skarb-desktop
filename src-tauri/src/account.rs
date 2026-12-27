@@ -6,9 +6,9 @@ use plotno_desktop::{
 };
 
 use crate::{
-    LANGUAGE,
     config::{AUTH_URL, SKARB_URL},
     error::AppError,
+    messages::TEXTS,
     store,
 };
 
@@ -60,7 +60,7 @@ pub fn is_signed_in() -> Result<bool, AppError> {
 /// - deletes the profile that a synchronization saved during the sign-in
 pub fn sign_in(open: impl FnOnce(&str) -> Result<(), AppError>) -> Result<(), AppError> {
     store::delete_profile()?;
-    ACCOUNT.sign_in(LANGUAGE, open)?;
+    ACCOUNT.sign_in(TEXTS.language, open)?;
     if let Err(error) = store::delete_profile() {
         eprintln!("Failed to delete the profile: {error:?}");
     }

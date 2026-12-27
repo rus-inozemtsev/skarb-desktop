@@ -6,6 +6,7 @@ import { menu } from "./menu";
 import { show } from "./screens";
 import { state } from "./state";
 import { setStatus } from "./status";
+import { texts } from "./texts";
 import type { Entry, Summary } from "./types";
 
 /** Opens the list of the entries. */
@@ -42,7 +43,7 @@ function createEntryRow(entry: Entry): HTMLLIElement {
   if (entry.file_count > 0) {
     const count = document.createElement("span");
     count.className = "count";
-    count.ariaLabel = `Files: ${entry.file_count}`;
+    count.ariaLabel = texts.fileCount(entry.file_count);
     count.append(createIcon("clip"), String(entry.file_count));
     row.append(count);
   }
@@ -98,7 +99,7 @@ export function clearSearch() {
 export function showEntries(summary: Summary) {
   state.entries = summary.entries.filter(({ id }) => id !== state.deletion?.id);
   if (summary.damaged > 0) {
-    setStatus(`Damaged entries: ${summary.damaged}`, "error");
+    setStatus(texts.damaged(summary.damaged), "error");
   }
   render();
 }

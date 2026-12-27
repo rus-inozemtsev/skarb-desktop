@@ -14,7 +14,7 @@ import { showSettings } from "./settings";
 import { state } from "./state";
 import { setStatus } from "./status";
 import { showSyncState } from "./sync-state";
-import { ERRORS, FULL_ACCOUNT, OTHER_VAULT } from "./texts";
+import { FULL_ACCOUNT, OTHER_VAULT, texts } from "./texts";
 import type { Summary, SyncInfo } from "./types";
 
 /** Returns the state of the synchronization, or nothing if the vault cannot be read. */
@@ -34,19 +34,19 @@ async function loadSyncInfo(): Promise<SyncInfo | null> {
 export async function forgetVault(cancel: () => void) {
   const info = await loadSyncInfo();
   showMessage({
-    title: "Delete the vault from this Mac?",
+    title: texts.deletion.localTitle,
     text:
       info?.is_linked !== false
-        ? "Nobody can recover a master password. Entries that are not in your account will be lost forever. The account keeps its own copy."
-        : "All passwords and files on this Mac will be deleted forever. They are not in an account, and nobody can restore them.",
-    action: "Delete the vault",
+        ? texts.deletion.linkedText
+        : texts.deletion.localText,
+    action: texts.deletion.action,
     isDangerous: true,
     run: async () => {
       takeDeletion();
       await invoke("forget");
       await startAgain();
     },
-    other: "Cancel",
+    other: texts.cancel,
     runOther: cancel,
   });
   find("message-other").focus();
@@ -74,9 +74,9 @@ export async function forgetPassword() {
     return;
   }
   showMessage({
-    title: "Delete the vault and start over?",
-    text: "It will be deleted from this Mac and your account forever. Copies on your other Macs still need their master password.",
-    action: "Delete the vault",
+    title: texts.deletion.everywhereTitle,
+    text: texts.deletion.everywhereText,
+    action: texts.deletion.action,
     isDangerous: true,
     run: async () => {
       try {
@@ -90,7 +90,7 @@ export async function forgetPassword() {
       }
       await startAgain();
     },
-    other: "Cancel",
+    other: texts.cancel,
     runOther: showLocked,
   });
   find("message-other").focus();
@@ -99,7 +99,7 @@ export async function forgetPassword() {
 /** Synchronizes the vault and returns the code of the error that prevents its deletion from the account. */
 async function prepareAccountDeletion(): Promise<string> {
   await finishDeletion();
-  setStatus("Syncing…", "running");
+  setStatus(texts.syncing, "running");
   try {
     showEntries(await invoke<Summary>("sync_vault"));
     return "";
@@ -129,9 +129,9 @@ export async function deleteAccountVault() {
     return;
   }
   showMessage({
-    title: "Delete the vault from the account?",
-    text: "The copy in the account cannot be restored. All your Macs will be signed out and stop syncing. Each keeps its own copy.",
-    action: "Delete the vault",
+    title: texts.deletion.accountTitle,
+    text: texts.deletion.accountText,
+    action: texts.deletion.action,
     isDangerous: true,
     run: async () => {
       await invoke("delete_account_vault");
@@ -140,9 +140,9 @@ export async function deleteAccountVault() {
       }
       showSyncState("vault_deleted");
       await showSettings();
-      setStatus(ERRORS.vault_deleted ?? "");
+      setStatus(texts.errors.vault_deleted ?? "");
     },
-    other: "Cancel",
+    other: texts.cancel,
     runOther: () => {
       void attempt(() => showSettings(find("delete-account-vault")));
     },

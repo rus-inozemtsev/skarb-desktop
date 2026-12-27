@@ -10,9 +10,10 @@ use zeroize::Zeroizing;
 
 use crate::{
     account,
-    config::{DOCS_URL, SKARB_URL},
+    config::{DOCS_ORIGIN, DOCS_PATH, SKARB_URL},
     crypto::Entry,
     error::AppError,
+    messages::TEXTS,
     open_url,
     profile::{self, SyncInfo},
     session::{self, EntryDetails, EntryVersion, FileSummary, MAX_FILE_SIZE, Summary},
@@ -256,14 +257,14 @@ pub fn hide(app: AppHandle) {
     window::hide(&app);
 }
 
-/// Opens the website.
+/// Opens the website in the language of the app.
 #[tauri::command(async)]
 pub fn open_website() -> Result<()> {
-    open_url(SKARB_URL)
+    open_url(&format!("{SKARB_URL}{}", TEXTS.path))
 }
 
-/// Opens the documentation.
+/// Opens the documentation in the language of the app.
 #[tauri::command(async)]
 pub fn open_docs() -> Result<()> {
-    open_url(DOCS_URL)
+    open_url(&format!("{DOCS_ORIGIN}{}{DOCS_PATH}", TEXTS.path))
 }

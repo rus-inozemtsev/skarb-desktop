@@ -13,6 +13,7 @@ mod config;
 mod crypto;
 mod error;
 mod menu;
+mod messages;
 mod native_host;
 mod peer;
 mod profile;
@@ -36,7 +37,7 @@ use tauri::{AppHandle, DragDropEvent, Emitter, RESTART_EXIT_CODE, RunEvent, Wind
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_window_state::StateFlags;
 
-use crate::error::AppError;
+use crate::{error::AppError, messages::TEXTS};
 
 /// Interval between checks of the activity of the user.
 const IDLE_CHECK_INTERVAL: Duration = Duration::from_secs(5);
@@ -45,9 +46,6 @@ const IDLE_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 const WINDOW_STATE: StateFlags = StateFlags::SIZE
     .union(StateFlags::POSITION)
     .union(StateFlags::MAXIMIZED);
-
-/// Language of the messages about the sign-in, the installation and the updates.
-const LANGUAGE: &str = "en";
 
 /// Argument of the launch at login. With it, the window stays hidden unless the app restarts itself.
 const LOGIN_ARGUMENT: &str = "--login";
@@ -58,7 +56,7 @@ const LOCKED_EVENT: &str = "locked";
 /// Settings of the updates.
 const UPDATES: plotno_updater::Options = plotno_updater::Options {
     windows: &[window::LABEL],
-    language: || LANGUAGE,
+    language: || TEXTS.language,
     show_window: window::show,
     website: None,
 };
@@ -148,7 +146,7 @@ fn main() {
             settings::set_launch_at_login,
         ])
         .setup(|app| {
-            if installer::move_to_applications(app.handle(), LANGUAGE) {
+            if installer::move_to_applications(app.handle(), TEXTS.language) {
                 exit(0);
             }
             store::set_directory(tauri::Manager::path(app).app_data_dir()?);
@@ -164,7 +162,7 @@ fn main() {
                 return Ok(());
             }
             window::show(app.handle());
-            installer::offer_removal(app.handle(), LANGUAGE);
+            installer::offer_removal(app.handle(), TEXTS.language);
             Ok(())
         })
         .on_window_event(|window, event| match event {

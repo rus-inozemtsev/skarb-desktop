@@ -7,7 +7,7 @@ import { loadFiles } from "./file-list";
 import { state } from "./state";
 import { setStatus } from "./status";
 import { showSyncState } from "./sync-state";
-import { ERRORS } from "./texts";
+import { texts } from "./texts";
 import type { Summary } from "./types";
 
 let isSyncNeeded = false;
@@ -43,7 +43,7 @@ export async function sync() {
     return;
   }
   if (code === "vault_deleted") {
-    setStatus(ERRORS[code], "error");
+    setStatus(texts.errors[code] ?? "", "error");
   }
   showSyncState(code);
 }

@@ -3,24 +3,25 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { setStatus } from "./status";
+import { texts } from "./texts";
 import type { Entry } from "./types";
 
 /** Copies the password of an entry. */
 export async function copyPassword(entry: Entry) {
   if (!entry.has_password) {
-    setStatus("This entry has no password", "error");
+    setStatus(texts.noPassword, "error");
     return;
   }
   await invoke("copy_password", { id: entry.id });
-  setStatus("Password copied. It leaves the clipboard in 30 seconds.");
+  setStatus(texts.passwordCopied);
 }
 
 /** Copies the login of an entry. */
 export async function copyLogin(entry: Entry) {
   if (!entry.login) {
-    setStatus("This entry has no login", "error");
+    setStatus(texts.noLogin, "error");
     return;
   }
   await invoke("copy_login", { id: entry.id });
-  setStatus("Login copied");
+  setStatus(texts.loginCopied);
 }

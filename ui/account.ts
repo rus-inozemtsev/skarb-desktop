@@ -9,11 +9,12 @@ import { state } from "./state";
 import { setStatus } from "./status";
 import { sync } from "./sync";
 import { showSyncState } from "./sync-state";
+import { texts } from "./texts";
 
 /** Signs out. The vault stays open. */
 async function signOut() {
   await invoke("sign_out");
-  setStatus("Signed out. The vault stays on this Mac.");
+  setStatus(texts.signedOut);
 }
 
 /** Signs in, or signs out if the user is signed in. */

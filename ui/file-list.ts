@@ -9,16 +9,23 @@ import { showList } from "./entry-list";
 import { show } from "./screens";
 import { state } from "./state";
 import { setStatus } from "./status";
+import { texts } from "./texts";
 import type { AttachedFile, Entry } from "./types";
+
+/** Format of the size of a file in kilobytes and megabytes. */
+const SIZE = new Intl.NumberFormat(texts.formats, {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
 
 /** Formats the size of a file. */
 function formatSize(size: number): string {
   if (size < 1000) {
-    return `${size} B`;
+    return `${size} ${texts.sizes.bytes}`;
   }
   return size < 1_000_000
-    ? `${(size / 1000).toFixed(1)} KB`
-    : `${(size / 1_000_000).toFixed(1)} MB`;
+    ? `${SIZE.format(size / 1000)} ${texts.sizes.kilobytes}`
+    : `${SIZE.format(size / 1_000_000)} ${texts.sizes.megabytes}`;
 }
 
 /** Creates the row of a file. */
@@ -83,7 +90,7 @@ export async function showFiles(entry: Entry) {
   state.files = [];
   await loadFiles();
   setStatus("");
-  find("files-title").textContent = `Files: ${entry.name}`;
+  find("files-title").textContent = texts.filesOf(entry.name);
   show("files");
   focusFiles();
 }
@@ -92,7 +99,7 @@ export async function showFiles(entry: Entry) {
 export async function saveFile({ id, name }: AttachedFile) {
   setStatus("");
   if (await invoke<boolean>("save_file", { id })) {
-    setStatus(`${name} is saved`);
+    setStatus(texts.fileSaved(name));
   }
   fileList.focus();
 }

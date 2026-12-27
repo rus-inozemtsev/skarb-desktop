@@ -14,14 +14,12 @@ use crate::{
     clipboard,
     crypto::{self, Entry, FileInfo, Key, Vault},
     error::AppError,
+    messages::TEXTS,
     store::{self, DeletedItem, LocalFile, LocalItem, Store},
 };
 
 /// Time without activity after which the vault is locked.
 const IDLE_LIMIT: Duration = Duration::from_secs(10 * 60);
-
-/// Addition to the name of an entry that was changed on this computer and in the account.
-const CONFLICT_MARK: &str = "(from this Mac)";
 
 /// Smallest number of characters in a new master password.
 const MIN_PASSWORD_LENGTH: usize = 12;
@@ -339,7 +337,7 @@ pub fn copy_login(id: &str) -> Result<(), AppError> {
 
 /// Marks an entry whose other version is also in the vault.
 pub fn mark_conflict(entry: &mut Entry) {
-    entry.name = format!("{} {CONFLICT_MARK}", entry.name);
+    entry.name = format!("{} {}", entry.name, TEXTS.conflict_mark);
 }
 
 /// Encrypts an entry under a new identifier.

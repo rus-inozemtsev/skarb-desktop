@@ -4,13 +4,14 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { state } from "./state";
 import { setStatus } from "./status";
+import { texts } from "./texts";
 
 /** Returns true if the app can restart. An open form has to be saved or closed first. */
 export async function prepareRestart() {
   if (state.screen !== "editor") {
     return true;
   }
-  setStatus("Save or cancel the entry first: the app will restart.", "error");
+  setStatus(texts.finishEntry, "error");
   return false;
 }
 

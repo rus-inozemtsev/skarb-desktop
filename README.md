@@ -37,6 +37,7 @@ Everything works from the keyboard:
 - An entry can have several files of up to 10 MB, such as SSH keys and certificates. Files can also be dropped on an entry or on the screen with its files.
 - A saved file can be read only by the current user of the computer.
 - A deleted entry or file disappears at once and can be returned for a few seconds. If the app quits during this time, it is not deleted.
+- The app speaks English, Belarusian or Russian: it takes the first of these languages in the language settings of macOS. The texts of the window are in `ui/messages.ts`, the texts of the menu are in `src-tauri/src/messages.rs`.
 - With a mouse, a click selects an entry and a double click copies its password. The other actions of the selected entry are at the bottom of the window.
 - [The documentation](https://plotno.by/docs/skarb) opens from the menu Help and from the settings.
 - Closing the window hides it. The app stays in the Dock. `⌘Q` quits.

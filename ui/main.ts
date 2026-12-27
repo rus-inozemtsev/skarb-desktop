@@ -53,7 +53,7 @@ import {
 import { state } from "./state";
 import { setStatus } from "./status";
 import { sync } from "./sync";
-import { NO_CONNECTION } from "./texts";
+import { fillPage, texts } from "./texts";
 import type { Summary } from "./types";
 import {
   deleteAccountVault,
@@ -63,6 +63,7 @@ import {
 import { revealHint } from "./vault-hint";
 import { prepareRestart, updateFocus, updateFullScreen } from "./window";
 
+fillPage();
 onSubmit("unlock-form", async () => {
   openVault(await invoke("unlock", { password: password.value }));
 });
@@ -93,7 +94,7 @@ onSubmit(
     if (state.isOpen) {
       showList();
     }
-    setStatus("The master password is changed");
+    setStatus(texts.passwordChanged);
   },
   [field("next-password"), field("next-password-again"), field("next-hint")],
 );
@@ -117,7 +118,7 @@ document.addEventListener("pointerdown", ({ target }) => {
   }
 });
 window.addEventListener("online", () => {
-  if (find("status").textContent === NO_CONNECTION) {
+  if (find("status").textContent === texts.noConnection) {
     setStatus("");
   }
 });

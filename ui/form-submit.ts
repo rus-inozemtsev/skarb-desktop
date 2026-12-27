@@ -3,6 +3,7 @@ import { find } from "./dom";
 import { revealsPassword } from "./hint";
 import { state } from "./state";
 import { setStatus } from "./status";
+import { texts } from "./texts";
 
 /**
  * Connects a form to an action.
@@ -30,18 +31,18 @@ export function onSubmit(
     if (chosen) {
       const [next, repeated, hint] = chosen;
       if (next.value !== repeated.value) {
-        setStatus("The passwords do not match", "error");
+        setStatus(texts.passwordsDiffer, "error");
         repeated.select();
         return;
       }
       if (revealsPassword(hint.value, next.value)) {
-        setStatus("The hint contains a part of the password", "error");
+        setStatus(texts.hintReveals, "error");
         hint.select();
         return;
       }
     }
     button.disabled = true;
-    setStatus("Please wait…", "running");
+    setStatus(texts.wait, "running");
     const previous = state.screen;
     void attempt(run).finally(() => {
       button.disabled = false;

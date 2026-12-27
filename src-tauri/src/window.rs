@@ -1,5 +1,6 @@
 //! @see https://docs.rs/tauri/latest/tauri/webview/struct.WebviewWindow.html
 //! @see https://docs.rs/tauri/latest/tauri/webview/struct.WebviewWindowBuilder.html#method.from_config
+//! @see https://docs.rs/tauri/latest/tauri/webview/struct.WebviewWindowBuilder.html#method.initialization_script
 //! @see https://docs.rs/tauri/latest/tauri/enum.DragDropEvent.html
 
 use std::{
@@ -10,6 +11,8 @@ use std::{
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindowBuilder, Window};
+
+use crate::messages::TEXTS;
 
 /// Label of the only window.
 pub const LABEL: &str = "main";
@@ -43,12 +46,14 @@ pub fn take_dropped() -> Vec<PathBuf> {
     mem::take(&mut *DROPPED.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
-/// Creates the hidden window from the settings of the app.
+/// Creates the hidden window from the settings of the app and tells the page the language.
 ///
 /// Call it when the data that the commands of the window read is ready.
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     for config in &app.config().app.windows {
-        WebviewWindowBuilder::from_config(app, config)?.build()?;
+        WebviewWindowBuilder::from_config(app, config)?
+            .initialization_script(format!("window.SKARB_LANGUAGE = {:?};", TEXTS.language))
+            .build()?;
     }
     Ok(())
 }
