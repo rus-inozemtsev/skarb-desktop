@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { attempt, showError } from "./attempt";
 import { finishDeletion } from "./deletion";
 import { field } from "./dom";
-import { showEntries, showList } from "./entry-list";
+import { focusList, showEntries, showList } from "./entry-list";
 import { showLocked } from "./locked";
 import { showMessage } from "./message";
 import { show } from "./screens";
@@ -107,8 +107,9 @@ export function openVault(summary: Summary) {
   state.isOpen = true;
   setStatus("");
   showSyncState("");
+  show("open");
   showEntries(summary);
-  showList();
+  focusList();
   void sync();
 }
 
