@@ -2639,8 +2639,8 @@ dependencies = [
 
 [[package]]
 name = "plotno-updater"
-version = "0.1.2"
-source = "git+https://github.com/rus-inozemtsev/plotno-updater?tag=v0.1.2#75d7099be364d8877c5f13da56ff6cf7c94345f8"
+version = "0.1.4"
+source = "git+https://github.com/rus-inozemtsev/plotno-updater?tag=v0.1.4#d9c0f64714c367ed039ac3a4307076f5756ce976"
 dependencies = [
  "serde",
  "serde_json",
@@ -3291,7 +3291,7 @@ checksum = "54b968a05db2b6e4775083dace666558c5ebb5fce602385006c48dfe8d68454e"
 
 [[package]]
 name = "skarb"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "aes-gcm",
  "argon2",
